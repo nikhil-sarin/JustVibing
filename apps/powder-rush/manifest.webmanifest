@@ -1,0 +1,11 @@
+{
+  "name": "Powder Rush",
+  "short_name": "Powder Rush",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#9fd0ff",
+  "theme_color": "#2f7fe0",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

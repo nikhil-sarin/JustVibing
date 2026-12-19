@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2f7fe0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Powder Rush</title>
+<style>
+  :root { --ink: #0c1a33; --gold: #ffd93d; --pink: #ff4d6d; --teal: #17c3b2; --sky: #2f7fe0; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd0ff; color: #fff;
+    font: 15px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
+  .hud { position: fixed; pointer-events: none; font-weight: 900; text-shadow: 0 2px 0 #0008, 0 0 10px #0005; letter-spacing: .5px; }
+  #hudL { top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); }
+  #hudR { top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); text-align: right; }
+  #pos { font-size: 40px; line-height: 1; font-style: italic; } #pos small { font-size: 18px; opacity: .85; }
+  #time { font-size: 18px; margin-top: 2px; }
+  #spd { font-size: 34px; line-height: 1; font-style: italic; } #spd small { font-size: 14px; }
+  #score { font-size: 18px; color: var(--gold); margin-top: 2px; }
+  #prog { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(42vw, 360px); height: 8px; background: #0c1a3366; border-radius: 4px; pointer-events: none; }
+  #prog i { position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; border: 2px solid #fff; }
+  #prog .fin { position: absolute; right: -6px; top: -8px; font-size: 18px; }
+  #boostWrap { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(46vw, 380px); pointer-events: none; text-align: center; }
+  #boostLbl { font-weight: 900; font-size: 13px; letter-spacing: 3px; text-shadow: 0 2px 0 #0008; }
+  #boostBar { height: 14px; border-radius: 8px; background: #0c1a3377; overflow: hidden; border: 2px solid #ffffffaa; }
+  #boostFill { height: 100%; width: 0; background: linear-gradient(90deg, #17c3b2, #48dbfb, #ffd93d); transition: width .1s; }
+  #boostWrap.full #boostFill { background: linear-gradient(90deg, #ff4d6d, #ffd93d, #ff4d6d); animation: pulse .5s infinite alternate; }
+  @keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.5); } }
+  #trick { position: fixed; left: 50%; top: 24%; transform: translateX(-50%); text-align: center; pointer-events: none; font-weight: 900; font-style: italic; text-shadow: 0 3px 0 #0009, 0 0 14px #0006; white-space: nowrap; }
+  #trick .n { font-size: 28px; color: #fff; } #trick .p { font-size: 22px; color: var(--gold); } #trick .c { font-size: 16px; color: #7dffb0; }
+  #msg { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 72px; font-weight: 900; font-style: italic; pointer-events: none; text-shadow: 0 4px 0 #0009, 0 0 20px #0007; white-space: nowrap; }
+  #msg.small { font-size: 40px; }
+  #pauseBtn { position: fixed; top: max(78px, calc(env(safe-area-inset-top) + 68px)); right: max(12px, env(safe-area-inset-right)); width: 40px; height: 40px; border-radius: 12px; border: 2px solid #ffffffaa; background: #0c1a3355; color: #fff; font-size: 18px; font-weight: 900; }
+  /* touch */
+  #pad { display: none; } body.touch #pad.on { display: block; }
+  #stickZone { position: fixed; left: 0; bottom: 0; width: 45%; height: 70%; }
+  #stickBase { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 3px solid #ffffff88; background: #0c1a3333; display: none; pointer-events: none; }
+  #stickKnob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: #ffffffcc; }
+  #stickHint { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); color: #fffc; font-weight: 800; font-size: 13px; text-shadow: 0 1px 0 #0008; pointer-events: none; }
+  .tb { position: fixed; border-radius: 50%; border: 3px solid #ffffffbb; background: #0c1a3355; color: #fff; font-weight: 900; font-size: 14px; letter-spacing: 1px; display: flex; align-items: center; justify-content: center; }
+  .tb.down { background: #ffffff66; }
+  #bJump { right: max(22px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); width: 96px; height: 96px; font-size: 17px; }
+  #bBoost { right: max(130px, calc(env(safe-area-inset-right) + 128px)); bottom: max(24px, env(safe-area-inset-bottom)); width: 72px; height: 72px; border-color: #48dbfb; }
+  #bGrab { right: max(40px, calc(env(safe-area-inset-right) + 38px)); bottom: max(132px, calc(env(safe-area-inset-bottom) + 130px)); width: 72px; height: 72px; border-color: var(--gold); }
+  /* overlays */
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: linear-gradient(#0c1a33cc, #0c1a33ee); z-index: 10; padding: 12px; }
+  .overlay.show { display: flex; }
+  .card { width: min(560px, 100%); max-height: 100%; overflow: auto; background: #12254a; border: 2px solid #3a63a8; border-radius: 18px; padding: 18px 20px; box-shadow: 0 10px 40px #0008; }
+  .card h1 { margin: 0 0 4px; font-size: 34px; font-style: italic; font-weight: 900; letter-spacing: 1px; }
+  .card h1 span { color: var(--gold); }
+  .card h3 { margin: 14px 0 6px; font-size: 13px; letter-spacing: 2px; color: #9fc3ff; text-transform: uppercase; }
+  .sub { color: #b9cdf0; margin: 0; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button.b { font: inherit; font-weight: 800; color: #fff; background: #1d3a6e; border: 2px solid #3a63a8; border-radius: 12px; padding: 8px 14px; min-height: 44px; cursor: pointer; }
+  button.b.on { background: var(--sky); border-color: #9fd0ff; }
+  button.go { width: 100%; margin-top: 14px; min-height: 54px; font-size: 20px; background: var(--pink); border-color: #ffb3c0; letter-spacing: 2px; }
+  #tracks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #tracks button { text-align: left; min-height: 76px; } #tracks small { display: block; font-weight: 600; color: #b9cdf0; font-size: 12px; margin-top: 2px; }
+  #tracks .medal { float: right; font-size: 18px; }
+  .help { color: #cfe0ff; font-size: 13px; line-height: 1.45; } .help b { color: #fff; }
+  .stat { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #ffffff1a; } .stat b { color: var(--gold); }
+  .big { font-size: 56px; font-weight: 900; font-style: italic; text-align: center; line-height: 1.1; }
+  @media (max-height: 520px) { .card { padding: 12px 16px; } .card h1 { font-size: 26px; } .card h3 { margin: 8px 0 4px; } #tracks button { min-height: 58px; } button.go { min-height: 46px; margin-top: 10px; } .big { font-size: 40px; } }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hudL" class="hud"><div id="pos">1<small>st</small></div><div id="time">0:00.0</div></div>
+<div id="hudR" class="hud"><div id="spd">0<small> km/h</small></div><div id="score">0 pts</div></div>
+<div id="prog"><span class="fin">🏁</span></div>
+<div id="boostWrap"><div id="boostLbl">BOOST</div><div id="boostBar"><div id="boostFill"></div></div></div>
+<div id="trick"></div>
+<div id="msg"></div>
+<button id="pauseBtn">II</button>
+
+<div id="pad">
+  <div id="stickZone"></div><div id="stickBase"><div id="stickKnob"></div></div>
+  <div id="stickHint">Drag here: steer · down to brake<br>In the air: spin and flip</div>
+  <div class="tb" id="bBoost">BOOST</div><div class="tb" id="bGrab">GRAB</div><div class="tb" id="bJump">JUMP</div>
+</div>
+
+<div id="menu" class="overlay show"><div class="card">
+  <a href="../../" style="color:#9fc3ff;text-decoration:none;font-size:13px">← All apps</a>
+  <h1>POWDER <span>RUSH</span></h1>
+  <p class="sub">Race three rivals down the mountain. Hit the kickers, grind the rails, land tricks to fill your boost.</p>
+  <h3>Choose a mountain</h3><div id="tracks"></div>
+  <h3>Settings</h3>
+  <div class="row" id="qualBtns"></div><div class="row" id="soundBtns" style="margin-top:6px"></div>
+  <button class="b go" id="startBtn">DROP IN</button>
+  <h3>How to play</h3><div class="help" id="helpTxt"></div>
+</div></div>
+
+<div id="pause" class="overlay"><div class="card"><h1>PAUSED</h1>
+  <button class="b go" id="resumeBtn">RESUME</button>
+  <button class="b" id="restartBtn" style="margin-top:8px;width:100%">Restart race</button>
+  <button class="b" id="quitBtn" style="margin-top:8px;width:100%">Quit to menu</button></div></div>
+
+<div id="results" class="overlay"><div class="card">
+  <div class="big" id="resPlace"></div><p class="sub" id="resQuip" style="text-align:center"></p>
+  <div id="resStats" style="margin-top:10px"></div>
+  <button class="b go" id="againBtn">RACE AGAIN</button>
+  <button class="b" id="nextBtn" style="margin-top:8px;width:100%">Next mountain</button>
+  <button class="b" id="resMenu" style="margin-top:8px;width:100%">Menu</button></div></div>
+
+<script type="module">
+import * as THREE from "./three.module.min.js";
+
+// ============================================================
+// data
+// ============================================================
+const LANE = 22, WALL = 42, G = 9.8;                    // half-width of the groomed lane, hard side limit
+const DRAG = 0.0056, FRIC = 0.35, GRIP = 7, TURN = 2.2;
+const SPIN = 6.5, FLIP = 5.2, BOOST_ACC = 6.5, BOOST_USE = 0.32;
+const TRACKS = [
+  { id: "ridge", name: "Snowy Ridge", tag: "Easy · 1.8 km", len: 1800, seed: 11, slope: 0.22, cA: 30, cB: 14, kick: [2.2, 3.2], gap: [60, 120], mix: { kick: 0.45, rail: 0.25, trees: 0.12, rocks: 0.08, mog: 0.1 }, rival: -0.2 },
+  { id: "alley", name: "Avalanche Alley", tag: "Medium · 2.4 km", len: 2400, seed: 23, slope: 0.26, cA: 38, cB: 18, kick: [2.6, 3.8], gap: [50, 110], mix: { kick: 0.4, rail: 0.22, trees: 0.16, rocks: 0.1, mog: 0.12 }, rival: 0.3 },
+  { id: "peak", name: "Big Mountain", tag: "Hard · 3 km", len: 3000, seed: 37, slope: 0.3, cA: 45, cB: 22, kick: [3, 4.6], gap: [45, 100], mix: { kick: 0.4, rail: 0.18, trees: 0.2, rocks: 0.12, mog: 0.1 }, rival: 1.2 },
+];
+const RIVALS = [
+  { name: "Mac", jacket: "#48dbfb", pants: "#1d2b53", board: "#ffd93d" },
+  { name: "Elise", jacket: "#d36bff", pants: "#3a2a5a", board: "#17c3b2" },
+  { name: "Zoe", jacket: "#ff9f43", pants: "#2a2a2a", board: "#4d79ff" },
+];
+const GRABS = { none: "Method", left: "Indy", right: "Melon", up: "Nosegrab", down: "Tailgrab" };
+const ORD = n => n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th");
+
+// ============================================================
+// helpers / storage / audio
+// ============================================================
+const $ = id => document.getElementById(id);
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
+const wrapPi = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const SET = Object.assign({ qual: "fast", sound: true, track: 0 }, store.get("pr-settings", {})), saveSet = () => store.set("pr-settings", SET);
+const BEST = store.get("pr-best", {});
+const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window; if (isTouch) document.body.classList.add("touch");
+
+let AC = null, noiseBuf = null, wind = null;
+function ac() { if (!SET.sound) return null; if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } } if (AC.state === "suspended") AC.resume(); return AC; }
+function noise(a) { if (!noiseBuf) { noiseBuf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } return noiseBuf; }
+function tone(f, dur, type = "sine", vol = 0.12, slide = 0, delay = 0) { const a = ac(); if (!a) return; const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + delay; o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, f + slide), t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur); }
+function burst(dur, vol, lp = 1200, delay = 0) { const a = ac(); if (!a) return; const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime + delay; s.buffer = noise(a); f.type = "lowpass"; f.frequency.value = lp; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); s.connect(f).connect(g).connect(a.destination); s.start(t); s.stop(t + dur); }
+const SND = {
+  beep: () => tone(660, 0.15, "square", 0.08), go: () => tone(1320, 0.4, "square", 0.08),
+  land: () => burst(0.18, 0.35, 600), crash: () => { burst(0.5, 0.5, 900); tone(300, 0.4, "sawtooth", 0.08, -200); },
+  trick: n => { for (let i = 0; i < Math.min(4, n); i++) tone(660 * Math.pow(1.26, i), 0.14, "triangle", 0.08, 0, i * 0.07); },
+  boost: () => { burst(0.4, 0.25, 3000); tone(200, 0.35, "sawtooth", 0.05, 500); }, jump: () => tone(300, 0.1, "sine", 0.08, 200),
+  grind: () => tone(1800, 0.06, "square", 0.025), finish: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.3, "triangle", 0.1, 0, i * 0.12)); },
+};
+function windStart() { const a = ac(); if (!a || wind) return; const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = noise(a); s.loop = true; f.type = "bandpass"; f.Q.value = 0.7; f.frequency.value = 400; g.gain.value = 0; s.connect(f).connect(g).connect(a.destination); s.start(); wind = { f, g }; }
+function windSet(speed, air) { if (!wind || !AC) return; const t = AC.currentTime; wind.g.gain.setTargetAtTime(SET.sound && state === "race" ? Math.min(0.22, speed / 160) * (air ? 1.4 : 1) : 0, t, 0.1); wind.f.frequency.setTargetAtTime(300 + speed * 22, t, 0.1); }
+
+// ============================================================
+// course: centreline, height field, features
+// ============================================================
+let T = null;   // current course
+function buildCourse(def) {
+  const R = rng(def.seed), F = [], obs = [];
+  const C = { def, len: def.len, F, obs, kb: [], ob: [], rails: [] };
+  T = C;
+  let s = 110;
+  const pick = () => { let r = R() * Object.values(def.mix).reduce((a, b) => a + b, 0); for (const [k, v] of Object.entries(def.mix)) { if ((r -= v) <= 0) return k; } return "kick"; };
+  while (s < def.len - 360) {
+    const type = pick();
+    if (type === "kick") {
+      const L = 15 + R() * 8, H = def.kick[0] + R() * (def.kick[1] - def.kick[0]), w = 8 + R() * 8, u = (R() * 2 - 1) * 11;
+      F.push({ type, s0: s, L, H, w, u });
+      if (R() < 0.35) F.push({ type, s0: s + 4, L: L * 0.8, H: H * 0.7, w: 7, u: u > 0 ? u - 16 : u + 16 });
+      s += L + 25;
+    } else if (type === "rail") {
+      const L = 28 + R() * 40, u = (R() * 2 - 1) * 13; F.push({ type, s0: s, s1: s + L, u, hgt: 0.85 });
+      if (R() < 0.4) F.push({ type, s0: s + 10, s1: s + L - 6, u: u > 0 ? u - 9 : u + 9, hgt: 0.85 });
+      s += L + 8;
+    } else if (type === "trees" || type === "rocks") {
+      const n = 3 + (R() * 4 | 0), gapU = (R() * 2 - 1) * 12;   // always leave one clear gap
+      for (let i = 0; i < n; i++) { let u = (R() * 2 - 1) * (LANE - 2); if (Math.abs(u - gapU) < 5) u += u > gapU ? 5 : -5; obs.push({ s: s + R() * 30, u, r: type === "trees" ? 0.9 : 1.4, h: type === "trees" ? 7 : 1.8, kind: type === "trees" ? "tree" : "rock", sc: 0.8 + R() * 0.5 }); }
+      s += 32;
+    } else { F.push({ type: "mog", s0: s, s1: s + 70 }); s += 70; }
+    s += def.gap[0] + R() * (def.gap[1] - def.gap[0]);
+  }
+  F.push({ type: "kick", s0: def.len - 300, L: 26, H: def.kick[1] + 1.4, w: 34, u: 0, mega: true });   // the big one before the finish
+  for (const f of F) { const a = Math.floor(f.s0 / 20), b = Math.floor((f.s1 || f.s0 + f.L) / 20); for (let i = a; i <= b; i++) (C.kb[i] ||= []).push(f); if (f.type === "rail") C.rails.push(f); }
+  // trees on the slopes either side
+  const R2 = rng(def.seed * 7 + 3);
+  for (let z = -40; z < def.len + 220; z += 5) for (const side of [-1, 1]) if (R2() < 0.75) obs.push({ s: z + R2() * 5, u: side * (LANE + 5 + R2() * R2() * 48), r: 1, h: 7, kind: "tree", sc: 0.8 + R2() * 0.7, side: true });
+  for (const o of obs) (C.ob[Math.floor(o.s / 20)] ||= []).push(o);
+  return C;
+}
+const cx = s => T.def.cA * Math.sin(s / 260) + T.def.cB * Math.sin(s / 110 + 1.3);
+const cxd = s => T.def.cA / 260 * Math.cos(s / 260) + T.def.cB / 110 * Math.cos(s / 110 + 1.3);
+function baseY(s) {
+  const b = T.def.slope, f = x => b * x + 0.07 * 170 * (1 - Math.cos(x / 170)) + 0.05 * 63 * (Math.cos(1) - Math.cos(x / 63 + 1));
+  if (s < 0) return -b * s * 0.6;
+  return s <= T.len ? -f(s) : -f(T.len) - 0.04 * (s - T.len);   // run-out after the finish
+}
+function kickH(f, s, u) { const t = (s - f.s0) / f.L; if (t < 0 || t > 1) return 0; const d = Math.abs(u - f.u) - f.w / 2; return d >= 3 ? 0 : f.H * t * t * (d <= 0 ? 1 : 1 - d / 3); }
+function hgt(s, u) {
+  let y = baseY(s); const a = Math.abs(u), e = a - LANE;
+  if (e > 0) y += e < 20 ? 0.04 * e * e : 16 + 1.6 * (e - 20);
+  y += 0.45 * Math.sin(s * 0.045 + u * 0.08) * Math.sin(u * 0.11 - s * 0.021);
+  const b = T.kb[Math.floor(s / 20)];
+  if (b) for (const f of b) {
+    if (f.type === "kick") y += kickH(f, s, u);
+    else if (f.type === "mog" && s >= f.s0 && s <= f.s1 && a < LANE + 4) y += 0.32 * Math.min(1, (s - f.s0) / 10, (f.s1 - s) / 10) * Math.sin(s * 0.3) * Math.sin(u * 0.33);
+  }
+  return y;
+}
+function kickAt(s, u) { const b = T.kb[Math.floor(s / 20)]; if (b) for (const f of b) if (f.type === "kick" && kickH(f, s, u) > 0.04) return true; return false; }
+const world = (s, u, y, out = new THREE.Vector3()) => out.set(cx(s) + u, y, -s);
+// yaw (rotation.y) of a direction (ds, du) on the course
+const yawOf = (s, ds, du) => { const dx = cxd(s) * ds + du, dz = -ds; return Math.atan2(-dx, -dz); };
+
+// ============================================================
+// three.js scene
+// ============================================================
+const cv = $("cv");
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: "high-performance" });
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, 1, 0.3, 1600);
+const SKY_TOP = new THREE.Color("#2f7fe0"), HORIZON = new THREE.Color("#cfe7ff");
+{ const c = document.createElement("canvas"); c.width = 2; c.height = 256; const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, "#1f6fd8"); g.addColorStop(0.55, "#8cc6ff"); g.addColorStop(1, "#e4f2ff"); x.fillStyle = g; x.fillRect(0, 0, 2, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
+scene.fog = new THREE.Fog(HORIZON, 80, 520);
+scene.add(new THREE.HemisphereLight(0xdcebff, 0x6f82a0, 1.45));
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.3); sun.position.set(-0.45, 1, 0.35); scene.add(sun);
+
+// distant mountains ride along with the camera so they always sit on the horizon
+const peaks = new THREE.Group(); scene.add(peaks);
+{ const R = rng(5), rock = new THREE.MeshLambertMaterial({ color: "#8fa3c4", fog: false }), snow = new THREE.MeshLambertMaterial({ color: "#f4f8ff", fog: false });
+  for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2 + R() * 0.2, d = 900 + R() * 250, h = 160 + R() * 260, r = 140 + R() * 160;
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6 + (R() * 3 | 0)), rock); m.position.set(Math.sin(a) * d, h / 2 - 210, Math.cos(a) * d); m.rotation.y = R() * 3; peaks.add(m);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.42, h * 0.42, m.geometry.parameters.radialSegments), snow); cap.position.set(m.position.x, m.position.y + h * 0.29 + 1, m.position.z); cap.rotation.y = m.rotation.y; peaks.add(cap); } }
+
+let courseGroup = null;
+const SNOW = new THREE.Color(), tmpC = new THREE.Color();
+function buildCourseMeshes() {
+  if (courseGroup) { courseGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); scene.remove(courseGroup); }
+  courseGroup = new THREE.Group(); scene.add(courseGroup);
+  const DS = 2.5, US = 2.5, U0 = -84, NU = Math.round(-U0 * 2 / US) + 1, S0 = -60, S1 = T.len + 260, CH = 40;
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const lane = new THREE.Color().setRGB(0.86, 0.91, 0.99, THREE.SRGBColorSpace), bank = new THREE.Color().setRGB(0.97, 0.98, 1, THREE.SRGBColorSpace), kick = new THREE.Color().setRGB(0.66, 0.82, 1, THREE.SRGBColorSpace);
+  for (let r0 = S0; r0 < S1; r0 += DS * CH) {
+    const rows = Math.min(CH, Math.ceil((S1 - r0) / DS)) + 1, pos = new Float32Array(rows * NU * 3), nor = new Float32Array(rows * NU * 3), col = new Float32Array(rows * NU * 3), idx = [];
+    for (let j = 0; j < rows; j++) { const s = r0 + j * DS, c0 = cx(s), cd = cxd(s);
+      for (let i = 0; i < NU; i++) { const u = U0 + i * US, k = (j * NU + i) * 3, y = hgt(s, u);
+        pos[k] = c0 + u; pos[k + 1] = y; pos[k + 2] = -s;
+        const hu = (hgt(s, u + 0.6) - hgt(s, u - 0.6)) / 1.2, hs = (hgt(s + 0.6, u) - hgt(s - 0.6, u)) / 1.2, hz = -(hs - hu * cd), n = 1 / Math.hypot(hu, 1, hz);
+        nor[k] = -hu * n; nor[k + 1] = n; nor[k + 2] = -hz * n;
+        const a = Math.abs(u); tmpC.copy(a < LANE ? lane : bank); if (a < LANE) tmpC.multiplyScalar(1 + 0.025 * Math.sin(u * 2.2)); if (kickAt(s, u)) tmpC.copy(kick);
+        const nz = 1 + 0.03 * Math.sin(s * 0.7 + u * 1.3) * Math.sin(s * 0.23 - u * 0.5); col[k] = tmpC.r * nz; col[k + 1] = tmpC.g * nz; col[k + 2] = tmpC.b * nz; } }
+    for (let j = 0; j < rows - 1; j++) for (let i = 0; i < NU - 1; i++) { const a = j * NU + i, b = a + 1, c = a + NU, d = c + 1; idx.push(a, b, c, b, d, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setIndex(idx); g.computeBoundingSphere();
+    courseGroup.add(new THREE.Mesh(g, mat));
+  }
+  // trees + rocks
+  const trees = T.obs.filter(o => o.kind === "tree"), rocks = T.obs.filter(o => o.kind === "rock");
+  const fol = new THREE.InstancedMesh(new THREE.ConeGeometry(2.3, 6, 7).translate(0, 4.4, 0), new THREE.MeshLambertMaterial({ color: "#ffffff" }), trees.length);
+  const cap = new THREE.InstancedMesh(new THREE.ConeGeometry(1.25, 2.6, 7).translate(0, 6.6, 0), new THREE.MeshLambertMaterial({ color: "#f6faff" }), trees.length);
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.36, 1.6, 6).translate(0, 0.8, 0), new THREE.MeshLambertMaterial({ color: "#5a3a22" }), trees.length);
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), SC = new THREE.Vector3(), R = rng(99);
+  trees.forEach((o, i) => { world(o.s, o.u, hgt(o.s, o.u) - 0.2, P); Q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), R() * 6); SC.setScalar(o.sc); M.compose(P, Q, SC); fol.setMatrixAt(i, M); cap.setMatrixAt(i, M); trunk.setMatrixAt(i, M); fol.setColorAt(i, tmpC.setHSL(0.36 + R() * 0.06, 0.45, 0.2 + R() * 0.08)); });
+  courseGroup.add(fol, cap, trunk);
+  if (rocks.length) { const rm = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.5, 0), new THREE.MeshLambertMaterial({ color: "#8a94a6", flatShading: true }), rocks.length);
+    rocks.forEach((o, i) => { world(o.s, o.u, hgt(o.s, o.u) + 0.3, P); Q.setFromEuler(new THREE.Euler(R() * 3, R() * 3, R() * 3)); SC.set(o.sc, o.sc * 0.75, o.sc); M.compose(P, Q, SC); rm.setMatrixAt(i, M); }); courseGroup.add(rm); }
+  // marker poles along the lane edges (speed cue) + flags at kicker lips
+  const poles = []; for (let s = 0; s < T.len; s += 18) for (const sd of [-1, 1]) poles.push([s, sd * (LANE + 1), sd > 0 ? "#ff4d6d" : "#2f7fe0"]);
+  for (const f of T.F) if (f.type === "kick") for (const sd of [-1, 1]) poles.push([f.s0 + f.L, f.u + sd * (f.w / 2 + 0.6), "#ff9f43"]);
+  const pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.07, 1.8, 5).translate(0, 0.9, 0), new THREE.MeshLambertMaterial({ color: "#ffffff" }), poles.length);
+  const fm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.04, 0.45, 0.6).translate(0, 1.55, -0.3), new THREE.MeshLambertMaterial({ color: "#ffffff" }), poles.length);
+  poles.forEach(([s, u, c], i) => { world(s, u, hgt(s, u), P); M.makeTranslation(P.x, P.y, P.z); pm.setMatrixAt(i, M); fm.setMatrixAt(i, M); pm.setColorAt(i, tmpC.set("#e8eef8")); fm.setColorAt(i, tmpC.set(c)); });
+  courseGroup.add(pm, fm);
+  // rails
+  const railMat = new THREE.MeshPhongMaterial({ color: "#c9d3e0", shininess: 90, specular: "#ffffff" }), postMat = new THREE.MeshLambertMaterial({ color: "#4a5568" });
+  for (const f of T.rails) { const pts = []; for (let s = f.s0; s <= f.s1 + 0.01; s += 2) pts.push(world(s, f.u, hgt(s, f.u) + f.hgt));
+    courseGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.09, 6), railMat));
+    for (let s = f.s0; s <= f.s1; s += 6) { const p = world(s, f.u, hgt(s, f.u)); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, f.hgt, 5), postMat); m.position.set(p.x, p.y + f.hgt / 2, p.z); courseGroup.add(m); } }
+  // start + finish arches
+  courseGroup.add(arch(4, "POWDER RUSH", "#2f7fe0"), arch(T.len, "FINISH", "#ff4d6d", true));
+}
+function arch(s, text, color, checker) {
+  const g = new THREE.Group(), y = hgt(s, 0), mat = new THREE.MeshLambertMaterial({ color: "#3a3f4a" });
+  for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.8, 9, 0.8), mat); p.position.set(sd * (LANE - 1), y + 4.5, 0); g.add(p); }
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 128; const x = c.getContext("2d");
+  if (checker) { for (let i = 0; i < 32; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? "#111" : "#fff"; x.fillRect(i * 32, j * 32, 32, 32); } x.fillStyle = color; x.fillRect(260, 14, 504, 100); }
+  else { x.fillStyle = color; x.fillRect(0, 0, 1024, 128); }
+  x.fillStyle = "#fff"; x.font = "italic 900 84px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, 512, 66);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const b = new THREE.Mesh(new THREE.BoxGeometry((LANE - 1) * 2 + 0.8, 2.6, 0.3), [mat, mat, mat, mat, new THREE.MeshBasicMaterial({ map: t }), new THREE.MeshBasicMaterial({ map: t })]); b.position.set(0, y + 8.2, 0); g.add(b);
+  g.position.set(cx(s), 0, -s); g.rotation.y = yawOf(s, 1, 0); return g;
+}
+
+// ---------- riders ----------
+function makeRider(c) {
+  const L = (col, ...a) => new THREE.MeshLambertMaterial({ color: col, ...a[0] });
+  const g = new THREE.Group(), body = new THREE.Group(), jacket = L(c.jacket), pants = L(c.pants), skin = L("#ffd9b0");
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 1.6), L(c.board)); board.position.y = 0.05; g.add(board);
+  const tipF = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 10, 1, false, 0, Math.PI), L(c.board)); tipF.position.set(0, 0.05, -0.8); tipF.rotation.y = Math.PI / 2; g.add(tipF);
+  const tipB = tipF.clone(); tipB.position.z = 0.8; tipB.rotation.y = -Math.PI / 2; g.add(tipB);
+  const legs = [];
+  for (const z of [-0.26, 0.26]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.78, 0.19).translate(0, 0.39, 0), pants); l.position.set(0, 0.08, z); g.add(l); legs.push(l); const boot = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.2), L("#22262e")); boot.position.set(0.02, 0.14, z); g.add(boot); }
+  g.add(body);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.6, 0.48), jacket); torso.position.y = 1.15; body.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), skin); head.position.set(0, 1.62, 0); body.add(head);
+  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), L(c.board)); helm.position.set(0, 1.64, 0); body.add(helm);
+  const gog = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.26), L("#ff9f43", { emissive: "#663300" })); gog.position.set(0.16, 1.64, 0); body.add(gog);
+  const arms = [];
+  for (const sd of [-1, 1]) { const a = new THREE.Group(); a.position.set(0, 1.4, sd * 0.29); const m = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.6, 0.13).translate(0, -0.3, 0), jacket); a.add(m); const h = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), L("#22262e")); h.position.y = -0.62; a.add(h); body.add(a); arms.push(a); }
+  // blob shadow
+  const sh = new THREE.Mesh(new THREE.CircleGeometry(0.9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#1a2a50", transparent: true, opacity: 0.28, depthWrite: false }));
+  scene.add(g, sh);
+  return { g, body, legs, arms, sh };
+}
+function poseRider(r, dt) {
+  const m = r.m, c = r.crouch;
+  m.body.position.y = -0.32 * c; m.body.rotation.z = r.air ? 0 : -0.15 * r.lean; m.legs.forEach(l => l.scale.y = 1 - 0.38 * c);
+  const grab = r.grab ? 1 : 0; r.grabV = lerp(r.grabV || 0, grab, 1 - Math.exp(-14 * dt));
+  m.arms.forEach((a, i) => { const sd = i ? 1 : -1, gv = r.grabV;
+    const reach = r.grabDir === "up" ? (i ? 0 : 1) : r.grabDir === "down" ? (i ? 1 : 0) : r.grabDir === "left" ? (i ? 0 : 1) : (i ? 1 : 0);
+    a.rotation.x = lerp(sd * (0.55 + 0.25 * Math.sin(r.t * 2 + i)), sd * 0.15, gv * reach);
+    a.rotation.z = lerp(r.air ? 0.4 : 0.15, 0.95, gv * reach); });
+}
+
+// ---------- particles: board spray + falling snow ----------
+const NP = 420, pPos = new Float32Array(NP * 3).fill(-9999), pVel = new Float32Array(NP * 3), pLife = new Float32Array(NP); let pNext = 0;
+const pGeo = new THREE.BufferGeometry(); pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
+const dot = (() => { const c = document.createElement("canvas"); c.width = c.height = 32; const x = c.getContext("2d"), g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, "#fff"); g.addColorStop(1, "#fff0"); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+scene.add(new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 0.55, map: dot, transparent: true, depthWrite: false, color: "#ffffff", opacity: 0.9 })));
+function spray(p, vx, vy, vz, n, spread = 2.5) { for (let i = 0; i < n; i++) { const k = pNext * 3; pNext = (pNext + 1) % NP; pPos[k] = p.x + (Math.random() - 0.5) * 0.6; pPos[k + 1] = p.y + 0.1; pPos[k + 2] = p.z + (Math.random() - 0.5) * 0.6; pVel[k] = vx + (Math.random() - 0.5) * spread; pVel[k + 1] = vy + Math.random() * spread; pVel[k + 2] = vz + (Math.random() - 0.5) * spread; pLife[k / 3] = 0.5 + Math.random() * 0.5; } }
+function updateParticles(dt) { for (let i = 0; i < NP; i++) { if (pLife[i] <= 0) continue; pLife[i] -= dt; const k = i * 3; if (pLife[i] <= 0) { pPos[k + 1] = -9999; continue; } pVel[k + 1] -= 9 * dt; pPos[k] += pVel[k] * dt; pPos[k + 1] += pVel[k + 1] * dt; pPos[k + 2] += pVel[k + 2] * dt; } pGeo.attributes.position.needsUpdate = true; }
+const NF = 700, fPos = new Float32Array(NF * 3), fGeo = new THREE.BufferGeometry(); for (let i = 0; i < NF * 3; i++) fPos[i] = (Math.random() - 0.5) * 120; fGeo.setAttribute("position", new THREE.BufferAttribute(fPos, 3));
+const flakes = new THREE.Points(fGeo, new THREE.PointsMaterial({ size: 0.22, map: dot, transparent: true, depthWrite: false, color: "#ffffff", opacity: 0.85 })); scene.add(flakes);
+function updateFlakes(dt) { for (let i = 0; i < NF; i++) { const k = i * 3; fPos[k + 1] -= (2 + (i % 5) * 0.4) * dt; fPos[k] += Math.sin(clock + i) * 0.6 * dt; if (fPos[k + 1] < -30) fPos[k + 1] += 60; } fGeo.attributes.position.needsUpdate = true; flakes.position.copy(camera.position); }
+
+// ============================================================
+// riders: state + physics
+// ============================================================
+let riders = [], P = null, state = "menu", raceT = 0, countT = 0, clock = 0, doneT = 0, curTrack = 0;
+function newRider(c, u, ai) {
+  return { c, ai, s: 6, u, y: 0, vs: 0, vu: 0, vy: 0, th: 0, air: false, airT: 0, spin: 0, flip: 0, spinVis: 0, crouch: 0, lean: 0, grab: false, grabDir: "none", grabs: {},
+    crash: 0, inv: 0, grind: null, grindT: 0, boost: 0, boosting: false, charge: 0, finish: 0, t: Math.random() * 9, laneT: u, skill: ai ? (Math.random() - 0.5) * 0.5 : 0, m: makeRider(c) };
+}
+function startRace(n) {
+  curTrack = n; SET.track = n; saveSet();
+  for (const r of riders) scene.remove(r.m.g, r.m.sh);
+  buildCourse(TRACKS[n]); buildCourseMeshes();
+  riders = [newRider({ jacket: "#ff4d6d", pants: "#1d2b53", board: "#ffd93d" }, 0, false)];
+  RIVALS.forEach((c, i) => riders.push(newRider(c, [-10, 10, -18][i], true)));
+  for (const r of riders) { r.y = hgt(r.s, r.u); }
+  P = riders[0]; P.score = 0; P.combo = 0; P.comboT = 0; P.boost = 0.35;
+  $("prog").querySelectorAll("i").forEach(e => e.remove());
+  for (const r of riders) { const d = document.createElement("i"); d.style.background = r.c.jacket; if (!r.ai) d.style.zIndex = 2; $("prog").append(d); r.dot = d; }
+  raceT = 0; countT = 3.2; doneT = 0; state = "count"; camInit = true; hideOverlays(); $("pad").classList.add("on"); trickShow(null); windStart();
+}
+function input() {
+  const k = keys, s = (k.right ? 1 : 0) - (k.left ? 1 : 0) + stick.x, v = (k.down ? 1 : 0) - (k.up ? 1 : 0) + stick.y;
+  return { steer: clamp(s, -1, 1), vert: clamp(v, -1, 1), jump: k.jump || btn.jump, boost: k.boost || btn.boost, grab: k.grab || btn.grab, autoTuck: stick.used && !k.up && !k.down };
+}
+function aiInput(r) {
+  // pick a lane that keeps clear of trees and rocks ahead
+  const blocked = u => { for (let s = r.s + 6; s < r.s + 55; s += 20) { const b = T.ob[Math.floor(s / 20)]; if (b) for (const o of b) if (!o.side && o.s > r.s && o.s < r.s + 55 && Math.abs(o.u - u) < 3.2) return true; } return false; };
+  r.t2 = (r.t2 || 0) - 1;
+  if (blocked(r.laneT) || r.t2 < 0) { r.t2 = 120 + Math.random() * 200; const opts = []; for (let u = -18; u <= 18; u += 3) if (!blocked(u)) opts.push(u); if (opts.length) r.laneT = opts.sort((a, b) => Math.abs(a - r.laneT) - Math.abs(b - r.laneT) + (Math.random() - 0.5) * 6)[0]; }
+  const want = clamp((r.laneT - r.u) * 0.06, -0.6, 0.6), cur = Math.atan2(r.vu, Math.max(1, r.vs));
+  return { steer: clamp((want - cur) * 3, -1, 1), vert: -1, jump: false, boost: false, grab: false };
+}
+function step(r, inp, dt) {
+  r.t += dt; if (r.inv > 0) r.inv -= dt;
+  if (r.crash > 0) {   // tumbling
+    r.crash -= dt; const sp = Math.hypot(r.vs, r.vu), k = Math.max(0, 1 - 4 * dt);
+    r.vs *= k; r.vu *= k; r.s += r.vs * dt; r.u = clamp(r.u + r.vu * dt, -WALL, WALL); r.y = hgt(r.s, r.u); r.vy = 0;
+    if (sp > 2 && Math.random() < 0.5) spray(world(r.s, r.u, r.y), 0, 1, 0, 2);
+    if (r.crash <= 0) respawn(r); return;
+  }
+  if (r.grind) return grindStep(r, inp, dt);
+  const gy = hgt(r.s, r.u);
+  if (r.air) {
+    r.airT += dt; r.vy -= G * dt; r.vs *= 1 - 0.02 * dt; r.vu *= 1 - 0.02 * dt;
+    r.s += r.vs * dt; r.u += r.vu * dt; r.y += r.vy * dt;
+    if (Math.abs(r.u) > WALL) { r.u = clamp(r.u, -WALL, WALL); r.vu = 0; }
+    if (!r.ai) {
+      // a direction already held at take-off (carving, tucking) does nothing until it's let go and pressed again
+      if (Math.abs(inp.steer) < 0.2) r.lockS = false; if (Math.abs(inp.vert) < 0.2) r.lockV = false;
+      if (!r.lockS) r.spin -= inp.steer * SPIN * dt; if (!r.lockV && Math.abs(inp.vert) > 0.35) r.flip += inp.vert * FLIP * dt;
+      if (inp.grab && !r.grab) { r.grab = true; r.grabDir = Math.abs(inp.steer) > Math.abs(inp.vert) ? (inp.steer < -0.3 ? "left" : inp.steer > 0.3 ? "right" : "none") : (inp.vert < -0.3 ? "up" : inp.vert > 0.3 ? "down" : "none"); }
+      else if (!inp.grab) r.grab = false;
+      if (r.grab) { const n = GRABS[r.grabDir]; r.grabs[n] = (r.grabs[n] || 0) + dt; }
+      railCatch(r);
+    } else if (r.airT > 0.35 && r.airT < 0.4) { r.grab = Math.random() < 0.7; r.grabDir = ["none", "left", "right", "up", "down"][Math.random() * 5 | 0]; }
+    r.crouch = lerp(r.crouch, r.grab ? 0.7 : 0.25, 1 - Math.exp(-8 * dt));
+    const ng = hgt(r.s, r.u); if (r.y <= ng && !r.grind) land(r, ng);
+  } else {
+    const gs = (hgt(r.s + 0.4, r.u) - hgt(r.s - 0.4, r.u)) / 0.8, gu = (hgt(r.s, r.u + 0.4) - hgt(r.s, r.u - 0.4)) / 0.8, kk = 1 / (1 + gs * gs + gu * gu);
+    let as = -G * gs * kk, au = -G * gu * kk;
+    r.th = clamp(r.th + inp.steer * TURN * dt, -1.35, 1.35); if (Math.abs(inp.steer) < 0.1) r.th -= r.th * 0.9 * dt;
+    r.lean = lerp(r.lean, inp.steer, 1 - Math.exp(-8 * dt));
+    const bx = Math.cos(r.th), bz = Math.sin(r.th); let along = r.vs * bx + r.vu * bz, perp = -r.vs * bz + r.vu * bx;
+    const skid = Math.abs(perp); perp *= Math.exp(-GRIP * dt); r.vs = along * bx - perp * bz; r.vu = along * bz + perp * bx;
+    const tuck = inp.vert < -0.3 || (inp.autoTuck && inp.vert < 0.3), brake = inp.vert > 0.3, sp = Math.hypot(r.vs, r.vu);
+    let push = tuck ? 1.2 : 0; if (r.ai) push = 1.2 + r.push;
+    r.boosting = inp.boost && r.boost > 0; if (r.boosting) { push += BOOST_ACC; r.boost = Math.max(0, r.boost - BOOST_USE * dt); }
+    as += bx * push; au += bz * push;
+    const fr = FRIC + (brake ? 7 : 0) + DRAG * (tuck ? 0.6 : 1) * sp * sp + skid * 0.25;
+    if (sp > 0.05) { as -= fr * r.vs / sp; au -= fr * r.vu / sp; }
+    r.vs += as * dt; r.vu += au * dt; if (r.finish && !r.ai || r.finish && r.s > T.len + 30) { r.vs *= 1 - 1.2 * dt; r.vu *= 1 - 1.2 * dt; }
+    if (r.vs < 0.5 && state === "race") r.vs = 0.5;
+    const ns = r.s + r.vs * dt; let nu = r.u + r.vu * dt; if (Math.abs(nu) > WALL) { nu = clamp(nu, -WALL, WALL); r.vu = 0; }
+    const ng = hgt(ns, nu), ball = r.y + r.vy * dt - 0.5 * G * dt * dt;
+    // ollie: hold to crouch, release to pop
+    if (!r.ai) { if (inp.jump) r.charge = Math.min(1, r.charge + dt * 1.8); else if (r.charge > 0) { r.vy += 5 + 4 * r.charge; r.charge = 0; r.s = ns; r.u = nu; r.y = Math.max(ng, r.y) + 0.02; takeoff(r); SND.jump(); return; } }
+    r.crouch = lerp(r.crouch, Math.max(r.charge * 0.9, tuck ? 0.55 : 0.15, brake ? 0.3 : 0), 1 - Math.exp(-10 * dt));
+    if (ball > ng + 0.12) { r.s = ns; r.u = nu; r.y = ball; r.vy -= G * dt; takeoff(r); }
+    else { r.vy = (ng - r.y) / dt; r.y = ng; r.s = ns; r.u = nu; }
+    if (sp > 6 && !r.air) { const w = world(r.s, r.u, r.y); const n = (Math.abs(r.lean) > 0.3 || brake ? 2 : 0) + (Math.random() < sp / 60 ? 1 : 0); if (n) spray(w, 0, 1.5, 0, n, 2 + skid * 0.3); }
+  }
+  // trees and rocks
+  if (!r.ai && r.inv <= 0) { const b = T.ob[Math.floor(r.s / 20)], b2 = T.ob[Math.floor(r.s / 20) + 1]; for (const o of [...(b || []), ...(b2 || [])]) { const ds = o.s - r.s, du = o.u - r.u; if (ds * ds + du * du < (o.r * o.sc + 0.45) ** 2 && r.y - hgt(o.s, o.u) < o.h * o.sc) { crash(r, o.kind === "tree" ? "TIMBER!" : "ROCKED!"); break; } } }
+  if (!r.finish && r.s >= T.len) { r.finish = raceT; if (!r.ai) finishRace(); }
+}
+function takeoff(r) { r.air = true; r.airT = 0; r.spin = 0; r.flip = 0; r.grabs = {}; r.grab = false; r.spinVis = 0; if (!r.ai) { const i = input(); r.lockS = Math.abs(i.steer) >= 0.2; r.lockV = Math.abs(i.vert) >= 0.2; } }
+function land(r, gy) {
+  r.air = false; r.y = gy; r.vy = 0;
+  const yr = Math.abs(wrapPi(r.spin)), pr = Math.abs(wrapPi(r.flip)), sp = Math.hypot(r.vs, r.vu);
+  r.th = clamp(Math.atan2(r.vu, r.vs), -1.2, 1.2);
+  if (r.ai) { r.grab = false; r.spin = r.flip = 0; return; }
+  if (r.airT < 0.3 && Math.abs(r.spin) < 1 && Math.abs(r.flip) < 1) { r.spin = r.flip = 0; return; }   // tiny hop
+  if (Math.min(yr, Math.PI - yr) > 0.7 || pr > 0.8 || r.grab) { crash(r, r.grab ? "STILL GRABBING!" : "WIPEOUT!"); return; }
+  r.spinVis = wrapPi(r.spin); if (Math.abs(r.spinVis) > Math.PI / 2) r.spinVis -= Math.sign(r.spinVis) * Math.PI;   // switch landings settle back to forward
+  const t = scoreTrick(r);
+  r.spin = r.flip = 0; SND.land(); spray(world(r.s, r.u, r.y), 0, 2, -2, 18, 4);
+  if (t) award(t.name, t.pts);
+}
+function scoreTrick(r, extra = 0) {
+  const halves = Math.round(Math.abs(r.spin) / Math.PI), flips = Math.round(Math.abs(r.flip) / (2 * Math.PI)), parts = [];
+  let pts = Math.round(r.airT * 40) + extra;
+  const gr = Object.entries(r.grabs).filter(([, t]) => t > 0.15).sort((a, b) => b[1] - a[1]);
+  for (const [n, t] of gr) { parts.push(n); pts += Math.round(120 + t * 260); }
+  if (halves) { parts.push(halves * 180 + ""); pts += halves * 110; }
+  if (flips) { parts.push((flips > 2 ? "Triple " : flips > 1 ? "Double " : "") + (r.flip > 0 ? "Backflip" : "Frontflip")); pts += flips * 450; }
+  if (!parts.length) { if (r.airT > 1.2) return { name: "Big Air", pts }; return null; }
+  return { name: parts.join(" + "), pts };
+}
+function award(name, pts) {
+  const p = P; if (p.comboT > 0) p.combo++; else p.combo = 0; p.comboT = 3.5;
+  const mult = 1 + Math.min(4, p.combo) * 0.5, total = Math.round(pts * mult); p.score += total;
+  p.boost = Math.min(1, p.boost + total / 2200); trickShow(name, total, p.combo ? `COMBO x${mult}` : ""); SND.trick(1 + p.combo);
+}
+function crash(r, why) {
+  if (r.ai) return; r.crash = 1.7; r.air = false; r.grind = null; r.combo = 0; r.comboT = 0; r.grab = false; r.y = hgt(r.s, r.u);
+  SND.crash(); msg(why, 1.3, true); spray(world(r.s, r.u, r.y), 0, 3, 0, 30, 5); if (navigator.vibrate) try { navigator.vibrate(120); } catch {}
+}
+function respawn(r) {
+  r.air = false; r.spin = r.flip = 0; r.spinVis = 0; r.th = 0; r.vu = 0; r.vs = Math.max(r.vs, 8); r.u = clamp(r.u, -LANE + 3, LANE - 3); r.y = hgt(r.s, r.u); r.vy = 0; r.inv = 1.6; r.crouch = 0;
+}
+// ---------- rail grinding ----------
+function railCatch(r) {
+  if (r.vy > 0) return;
+  for (const f of T.rails) { if (r.s < f.s0 || r.s > f.s1 || Math.abs(r.u - f.u) > 0.9) continue; const ry = hgt(r.s, f.u) + f.hgt;
+    if (r.y <= ry + 0.35 && r.y >= ry - 0.6) { const t = r.airT > 0.3 ? scoreTrick(r) : null; if (t) award(t.name + " to rail", t.pts);
+      r.grind = f; r.grindT = 0; r.air = false; r.u = f.u; r.y = ry; r.vu = 0; r.th = 0; r.grab = false; r.spin = r.flip = 0; r.spinVis = 0; SND.land(); return; } }
+}
+function grindStep(r, inp, dt) {
+  const f = r.grind, gs = (hgt(r.s + 0.4, f.u) - hgt(r.s - 0.4, f.u)) / 0.8;
+  r.vs += (-G * gs / (1 + gs * gs) - 0.15) * dt; r.vs = Math.max(r.vs, 4); r.grindT += dt;
+  const ny = hgt(r.s + r.vs * dt, f.u) + f.hgt; r.vy = (ny - r.y) / dt; r.s += r.vs * dt; r.y = ny; r.u = f.u;
+  r.crouch = lerp(r.crouch, 0.35, 0.2); r.lean = Math.sin(r.t * 6) * 0.25;
+  if (Math.random() < 0.6) spray(world(r.s, r.u, r.y), 0, 1.5, 2, 1, 1.5); if (Math.random() < dt * 14) SND.grind();
+  const off = r.s >= f.s1, pop = !inp.jump && r.charge > 0; if (inp.jump) r.charge = Math.min(1, r.charge + dt * 1.8);
+  if (off || pop) { award("Rail grind " + r.grindT.toFixed(1) + "s", Math.round(r.grindT * 320)); r.grind = null; r.vy = Math.max(r.vy, 0) + (pop ? 4 + 3 * r.charge : 1.5); r.charge = 0; r.y += 0.05; takeoff(r); }
+}
+
+// ============================================================
+// per-frame update
+// ============================================================
+function update(dt) {
+  clock += dt;
+  if (state === "count") { const before = Math.ceil(countT); countT -= dt; const n = Math.ceil(countT); if (n !== before && n > 0) { SND.beep(); msg(n + "", 0.9); } if (countT <= 0) { state = "race"; SND.go(); msg("GO!", 0.8); } }
+  const inp = input();
+  if (state === "race" || state === "done") {
+    raceT += state === "race" ? dt : 0;
+    // rubber band the rivals around the player
+    for (const r of riders) if (r.ai) { const lead = r.s - P.s; r.push = T.def.rival + r.skill - clamp(lead / 45, -1.5, 2) + (P.finish ? 2 : 0); }
+    const sub = 2, h = dt / sub;
+    for (let i = 0; i < sub; i++) for (const r of riders) step(r, r.ai ? aiInput(r) : (state === "done" ? { steer: 0, vert: 0.5 } : inp), h);
+    if (P.comboT > 0) P.comboT -= dt;
+    if (state === "done") { doneT += dt; if (doneT > 2.4 && !$("results").classList.contains("show")) showResults(); }
+  }
+  for (const r of riders) placeRider(r, dt);
+  updateCamera(dt); updateParticles(dt); if (SET.qual === "high" || !isTouch) updateFlakes(dt);
+  hud(); windSet(Math.hypot(P.vs, P.vu, P.vy) * 3.6, P.air);
+}
+const V = new THREE.Vector3();
+function placeRider(r, dt) {
+  const m = r.m; world(r.s, r.u, r.y, m.g.position);
+  const yaw = yawOf(r.s, Math.cos(r.th), Math.sin(r.th));
+  if (r.crash > 0) { m.g.rotation.set(r.t * 9, yaw + r.t * 5, r.t * 7, "YXZ"); }
+  else if (r.air) { m.g.rotation.set(r.flip, yawOf(r.s, r.vs, r.vu) + r.spin, 0, "YXZ"); }
+  else {
+    r.spinVis *= Math.exp(-10 * dt);
+    const gs = (hgt(r.s + 0.5, r.u) - hgt(r.s - 0.5, r.u)), gu = (hgt(r.s, r.u + 0.5) - hgt(r.s, r.u - 0.5)), c = Math.cos(r.th), s = Math.sin(r.th);
+    m.g.rotation.set(Math.atan(gs * c + gu * s), yaw + r.spinVis, Math.atan(-gs * s + gu * c) - 0.32 * r.lean, "YXZ");
+  }
+  m.g.visible = r.inv <= 0 || Math.floor(r.inv * 10) % 2 === 0;
+  poseRider(r, dt);
+  const gy = hgt(r.s, r.u), above = r.y - gy; world(r.s, r.u, gy + 0.06, m.sh.position); m.sh.scale.setScalar(clamp(1 - above * 0.06, 0.35, 1)); m.sh.material.opacity = clamp(0.3 - above * 0.02, 0.08, 0.3);
+}
+let camInit = true, camYaw = 0; const camPos = new THREE.Vector3(), look = new THREE.Vector3();
+function updateCamera(dt) {
+  if (!P) return; const r = P, sp = Math.hypot(r.vs, r.vu);
+  const wantYaw = yawOf(r.s, Math.max(r.vs, 4), r.vu);
+  camYaw = camInit ? wantYaw : camYaw + wrapPi(wantYaw - camYaw) * (1 - Math.exp(-(r.air ? 1.5 : 4) * dt));
+  const pos = world(r.s, r.u, r.y, V), dist = 8.5 + sp * 0.05, fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+  const target = pos.clone().addScaledVector(fwd, -dist); target.y = pos.y + 3.4 + sp * 0.02;
+  // keep the camera above the snow
+  const cs = -target.z, cu = target.x - cx(cs); target.y = Math.max(target.y, hgt(cs, cu) + 1.6);
+  if (camInit) camPos.copy(target); else { camPos.x = lerp(camPos.x, target.x, 1 - Math.exp(-10 * dt)); camPos.z = lerp(camPos.z, target.z, 1 - Math.exp(-10 * dt)); camPos.y = lerp(camPos.y, target.y, 1 - Math.exp(-(r.air ? 3 : 8) * dt)); }
+  camera.position.copy(camPos); look.copy(pos).addScaledVector(fwd, 7); look.y = pos.y + 1.0;
+  camera.lookAt(look); camInit = false;
+  const fov = 66 + Math.min(26, sp * 0.45) + (r.boosting ? 8 : 0); camera.fov = lerp(camera.fov, fov, 1 - Math.exp(-3 * dt)); camera.updateProjectionMatrix();
+  peaks.position.copy(camera.position);
+}
+
+// ============================================================
+// HUD / messages / results
+// ============================================================
+let msgT = 0, trickT = 0;
+function msg(t, s = 1.2, small) { const m = $("msg"); m.textContent = t; m.className = small ? "small" : ""; m.style.opacity = 1; msgT = s; }
+function trickShow(name, pts, combo) { const e = $("trick"); if (!name) { e.innerHTML = ""; trickT = 0; return; } e.innerHTML = `<div class="n">${name}</div><div class="p">+${pts}</div>${combo ? `<div class="c">${combo}</div>` : ""}`; e.style.opacity = 1; trickT = 2.2; }
+const fmtT = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+function place(r) { let n = 1; for (const o of riders) if (o !== r && (o.finish && (!r.finish || o.finish < r.finish) || !o.finish && !r.finish && o.s > r.s)) n++; return n; }
+function hud() {
+  if (!P) return;
+  const pl = place(P); $("pos").innerHTML = `${pl}<small>${ORD(pl).slice(-2)} / 4</small>`;
+  $("time").textContent = fmtT(P.finish || raceT);
+  $("spd").innerHTML = `${Math.round(Math.hypot(P.vs, P.vu) * 3.6)}<small> km/h</small>`; $("score").textContent = `${P.score.toLocaleString()} pts`;
+  $("boostFill").style.width = P.boost * 100 + "%"; $("boostWrap").classList.toggle("full", P.boost >= 0.99);
+  for (const r of riders) r.dot.style.left = clamp(r.s / T.len, 0, 1) * 100 + "%";
+  if (msgT > 0) { msgT -= 1 / 60; if (msgT <= 0) $("msg").style.opacity = 0; }
+  if (trickT > 0) { trickT -= 1 / 60; if (trickT <= 0) $("trick").style.opacity = 0; }
+  if (P.air && !P.grind && state === "race" && P.airT > 0.3) { const t = scoreTrick(P); if (t) { $("trick").innerHTML = `<div class="n">${t.name}</div><div class="p">${t.pts}</div>`; $("trick").style.opacity = 1; trickT = 0.3; } }
+  else if (P.grind) { $("trick").innerHTML = `<div class="n">Rail grind ${P.grindT.toFixed(1)}s</div><div class="p">${Math.round(P.grindT * 320)}</div>`; $("trick").style.opacity = 1; trickT = 0.3; }
+}
+function finishRace() { state = "done"; doneT = 0; SND.finish(); const pl = place(P); msg(pl === 1 ? "1st PLACE!" : ORD(pl).toUpperCase() + "!", 2.2); }
+function showResults() {
+  const pl = place(P), tr = TRACKS[curTrack], b = BEST[tr.id] || {};
+  const newTime = !b.time || P.finish < b.time, newScore = !b.score || P.score > b.score;
+  BEST[tr.id] = { time: newTime ? P.finish : b.time, score: Math.max(b.score || 0, P.score), place: Math.min(b.place || 9, pl) }; store.set("pr-best", BEST);
+  $("resPlace").innerHTML = `${pl === 1 ? "🥇" : pl === 2 ? "🥈" : pl === 3 ? "🥉" : "🏂"} ${ORD(pl).toUpperCase()}`;
+  $("resQuip").textContent = pl === 1 ? "King of the mountain!" : pl === 4 ? "Use your boost: tricks fill it, and tuck on the straights." : "So close. Land bigger tricks to boost past them.";
+  $("resStats").innerHTML = [["Mountain", tr.name], ["Time", fmtT(P.finish) + (newTime ? " ⭐ best" : "")], ["Trick score", P.score.toLocaleString() + (newScore && P.score ? " ⭐ best" : "")], ["Best finish", ORD(BEST[tr.id].place)]].map(([a, v]) => `<div class="stat"><span>${a}</span><b>${v}</b></div>`).join("");
+  $("nextBtn").style.display = curTrack < TRACKS.length - 1 ? "" : "none";
+  $("results").classList.add("show"); $("pad").classList.remove("on");
+}
+
+// ============================================================
+// input
+// ============================================================
+const keys = { left: false, right: false, up: false, down: false, jump: false, boost: false, grab: false }, btn = { jump: false, boost: false, grab: false }, stick = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
+const KEYMAP = { ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", Space: "jump", ShiftLeft: "boost", ShiftRight: "boost", KeyB: "boost", KeyE: "grab", KeyK: "grab", KeyJ: "grab" };
+addEventListener("keydown", e => { const k = KEYMAP[e.code]; if (k) { keys[k] = true; e.preventDefault(); ac(); } if ((e.code === "Escape" || e.code === "KeyP") && (state === "race" || state === "count")) pauseGame(); else if ((e.code === "Escape" || e.code === "KeyP") && state === "paused") resume(); });
+addEventListener("keyup", e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
+addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+document.addEventListener("visibilitychange", () => { if (document.hidden && (state === "race" || state === "count")) pauseGame(); });
+{ const z = $("stickZone"), base = $("stickBase"), knob = $("stickKnob"), R = 55;
+  z.addEventListener("pointerdown", e => { stick.id = e.pointerId; stick.used = true; z.setPointerCapture(e.pointerId); stick.ox = e.clientX; stick.oy = e.clientY; base.style.left = e.clientX + "px"; base.style.top = e.clientY + "px"; base.style.display = "block"; knob.style.transform = ""; ac(); e.preventDefault(); });
+  z.addEventListener("pointermove", e => { if (e.pointerId !== stick.id) return; let dx = e.clientX - stick.ox, dy = e.clientY - stick.oy; const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } stick.x = dx / R; stick.y = dy / R; if (Math.abs(stick.x) < 0.12) stick.x = 0; if (Math.abs(stick.y) < 0.2) stick.y = 0; knob.style.transform = `translate(${dx}px,${dy}px)`; });
+  const end = e => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = 0; base.style.display = "none"; };
+  z.addEventListener("pointerup", end); z.addEventListener("pointercancel", end);
+  for (const [id, k] of [["bJump", "jump"], ["bBoost", "boost"], ["bGrab", "grab"]]) { const el = $(id);
+    el.addEventListener("pointerdown", e => { stick.used = true; el.setPointerCapture(e.pointerId); btn[k] = true; el.classList.add("down"); ac(); e.preventDefault(); });
+    const up = () => { btn[k] = false; el.classList.remove("down"); }; el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); } }
+
+// ============================================================
+// menu / overlays
+// ============================================================
+function hideOverlays() { for (const id of ["menu", "pause", "results"]) $(id).classList.remove("show"); }
+function pauseGame() { state = "paused:" + state; $("pause").classList.add("show"); $("pad").classList.remove("on"); }
+function resume() { if (!state.startsWith("paused")) return; state = state.slice(7); $("pause").classList.remove("show"); $("pad").classList.add("on"); }
+function toMenu() { state = "menu"; hideOverlays(); $("pad").classList.remove("on"); renderMenu(); $("menu").classList.add("show"); }
+function renderMenu() {
+  const g = $("tracks"); g.replaceChildren();
+  TRACKS.forEach((t, i) => { const b = document.createElement("button"), best = BEST[t.id]; b.className = "b" + (i === SET.track ? " on" : "");
+    b.innerHTML = `<span class="medal">${best ? ["", "🥇", "🥈", "🥉"][best.place] || "🏂" : ""}</span>${t.name}<small>${t.tag}${best ? `<br>Best ${fmtT(best.time)} · ${best.score.toLocaleString()} pts` : ""}</small>`;
+    b.onclick = () => { SET.track = i; saveSet(); renderMenu(); }; g.append(b); });
+  const opt = (el, key, list) => { const r = $(el); r.replaceChildren(); for (const [v, l] of list) { const b = document.createElement("button"); b.className = "b" + (SET[key] === v ? " on" : ""); b.textContent = l; b.onclick = () => { SET[key] = v; saveSet(); applyQuality(); renderMenu(); }; r.append(b); } };
+  opt("qualBtns", "qual", [["fast", "Graphics: Fast"], ["high", "Graphics: Sharp"]]); opt("soundBtns", "sound", [[true, "Sound on"], [false, "Sound off"]]);
+  $("helpTxt").innerHTML = isTouch
+    ? "<b>Left side</b>: drag to steer (you tuck for speed automatically), pull down to brake. <b>JUMP</b>: hold to crouch, release to ollie. In the air drag left/right to <b>spin</b> and up/down to <b>flip</b>; hold <b>GRAB</b> (drag direction picks the grab) and let go before you land. Tricks fill the <b>BOOST</b> bar. Land straight (or switch) or you wipe out. Jump onto rails to grind."
+    : "<b>← →</b> steer · <b>↑</b> tuck (faster) · <b>↓</b> brake · <b>Space</b> hold to crouch, release to ollie · <b>Shift</b> boost. In the air: <b>← →</b> spin, <b>↑ ↓</b> flip, hold <b>E</b> to grab (arrow held picks the grab) and let go before you land. Tricks fill your boost. Land straight (or switch) or you wipe out. Ollie onto rails to grind.";
+}
+function applyQuality() { renderer.setPixelRatio(SET.qual === "high" ? Math.min(2, devicePixelRatio || 1) : Math.min(1.25, devicePixelRatio || 1)); resize(); }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener("resize", resize);
+$("startBtn").onclick = () => { ac(); startRace(SET.track); };
+$("resumeBtn").onclick = resume; $("restartBtn").onclick = () => startRace(curTrack); $("quitBtn").onclick = toMenu;
+$("againBtn").onclick = () => startRace(curTrack); $("nextBtn").onclick = () => startRace(Math.min(TRACKS.length - 1, curTrack + 1)); $("resMenu").onclick = toMenu;
+$("pauseBtn").addEventListener("pointerdown", e => { e.preventDefault(); if (state === "race" || state === "count") pauseGame(); });
+
+// ============================================================
+// boot
+// ============================================================
+applyQuality(); renderMenu();
+buildCourse(TRACKS[SET.track] || TRACKS[0]); buildCourseMeshes(); curTrack = SET.track;
+riders = [newRider({ jacket: "#ff4d6d", pants: "#1d2b53", board: "#ffd93d" }, 0, false)]; P = riders[0]; P.score = 0; P.y = hgt(P.s, 0); P.dot = document.createElement("i");
+// menu backdrop: slow camera drift down the course
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (state === "menu") { clock += dt; P.s = 6 + (clock * 9) % (T.len - 100); P.u = Math.sin(clock * 0.3) * 8; P.y = hgt(P.s, P.u); P.vs = 9; P.vu = 0; P.th = 0; placeRider(P, dt); updateCamera(dt); updateFlakes(dt); }
+  else if (!state.startsWith("paused")) update(dt);
+  renderer.render(scene, camera); requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+window.__pr = { get state() { return state; }, get P() { return P; }, get riders() { return riders; }, get T() { return T; }, startRace, keys, hgt, place, update };
+</script>
+</body>
+</html>

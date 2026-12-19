@@ -13,6 +13,7 @@ apps/
   hardline/       Hardline (first-person wave shooter, raycast 3D engine)
   smash-dillan-pc/ Smash Dillan PC (first-person stealth, find and hammer the PC)
   prank-dillan/   Prank Dillan (2D cutaway-house prank game, Neighbours-from-Hell style, 8 episodes)
+  powder-rush/    Powder Rush (SSX-style 3D snowboard racing, three.js vendored locally)
 ```
 
 ## Adding an app

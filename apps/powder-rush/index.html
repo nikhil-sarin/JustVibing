@@ -61,6 +61,21 @@
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   button.b { font: inherit; font-weight: 800; color: #fff; background: #1d3a6e; border: 2px solid #3a63a8; border-radius: 12px; padding: 8px 14px; min-height: 44px; cursor: pointer; }
   button.b.on { background: var(--sky); border-color: #9fd0ff; }
+  button.b:disabled { opacity: .5; cursor: default; }
+  #letters { position: fixed; top: max(30px, calc(env(safe-area-inset-top) + 24px)); left: 50%; transform: translateX(-50%) skewX(-10deg); display: flex; gap: 3px; pointer-events: none; font-weight: 900; font-size: 17px; }
+  #letters span { width: 18px; text-align: center; color: #ffffff4d; text-shadow: 0 2px 0 #0008; }
+  #letters span.got { color: var(--gold); text-shadow: 0 2px 0 #0008, 0 0 8px #ff3d6e; }
+  #combo { margin-top: 6px; font-size: 18px; color: #7dffb0; opacity: 0; transition: opacity .2s; }
+  #combo i { display: block; height: 5px; width: 110px; background: #ffffff33; margin-top: 3px; } #combo i b { display: block; height: 100%; background: #7dffb0; width: 0; }
+  #bal { position: fixed; left: 50%; bottom: 24%; width: 200px; height: 14px; margin-left: -100px; border: 2px solid #fffc; border-radius: 8px; background: linear-gradient(90deg, #ff3d6e99, #7dffb099 30%, #7dffb099 70%, #ff3d6e99); pointer-events: none; display: none; }
+  #bal i { position: absolute; top: -6px; left: 50%; width: 6px; height: 22px; margin-left: -3px; background: #fff; border-radius: 3px; box-shadow: 0 0 6px #000a; }
+  #bal::after { content: "BALANCE"; position: absolute; left: 0; right: 0; top: 16px; text-align: center; font: italic 900 11px system-ui; letter-spacing: 3px; text-shadow: 0 1px 0 #000a; }
+  #boards { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+  #boards button { padding: 6px 4px; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  #boards img { width: 76px; height: 19px; border-radius: 10px; box-shadow: 0 1px 3px #0008; }
+  #chal { font-size: 13px; color: #cfe0ff; margin-top: 8px; line-height: 1.5; } #chal .ok { color: #7dffb0; } #chal .muted { color: #9fb4da; }
+  #tracks .wide { grid-column: 1 / -1; }
+  #resNew { margin: 6px 0; color: #7dffb0; font-weight: 800; text-align: center; line-height: 1.5; }
   button.go { width: 100%; margin-top: 14px; min-height: 54px; font-size: 22px; font-style: italic; font-weight: 900; background: var(--pink); border-color: #ffb3c0; letter-spacing: 3px; }
   #tracks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   #chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
@@ -82,9 +97,10 @@
 <canvas id="fx"></canvas>
 <div id="vig"></div>
 
-<div id="hudL" class="hud"><div id="pos">1<small>st</small></div><div id="time">0:00.0</div></div>
+<div id="hudL" class="hud"><div id="pos">1<small>st</small></div><div id="time">0:00.0</div><div id="combo"><span>x1</span> COMBO<i><b></b></i></div></div>
 <div id="hudR" class="hud"><div id="spd">0<small> km/h</small></div><div id="score">0 pts</div></div>
 <div id="prog"><span class="fin">🏁</span></div>
+<div id="letters"></div><div id="bal"><i></i></div>
 <div id="boostWrap"><div id="boostLbl">BOOST</div><div id="boostBar"><div id="boostFill"></div></div></div>
 <div id="trick"></div>
 <div id="msg"></div>
@@ -101,10 +117,12 @@
   <h1>POWDER <span>RUSH</span></h1>
   <p class="sub">Race three rivals down the mountain. Huck the kickers and cliffs, grind the rails, land tricks to fill your boost, and fill it all the way to go TRICKY.</p>
   <h3>Choose your rider</h3><div id="chars"></div>
-  <h3>Choose a mountain</h3><div id="tracks"></div>
+  <h3>Board</h3><div id="boards"></div>
+  <h3>Choose a mountain <span id="starTot"></span></h3><div id="tracks"></div><div id="chal"></div>
+  <div class="row" id="modeBtns" style="margin-top:12px"></div>
+  <button class="b go" id="startBtn">DROP IN</button>
   <h3>Settings</h3>
   <div class="row" id="qualBtns"></div><div class="row" id="soundBtns" style="margin-top:6px"></div><div class="row" id="musicBtns" style="margin-top:6px"></div>
-  <button class="b go" id="startBtn">DROP IN</button>
   <h3>How to play</h3><div class="help" id="helpTxt"></div>
 </div></div>
 
@@ -135,6 +153,41 @@ const TRACKS = [
   { id: "peak", name: "Big Mountain", tag: "Hard · 3.2 km", len: 3200, seed: 37, slope: 0.32, cA: 45, cB: 22, kick: [3.6, 5.4], drops: [12, 18], nDrop: 4, gap: [30, 75], mix: { kick: 0.44, rail: 0.2, trees: 0.2, rocks: 0.1, mog: 0.06 }, rival: 1.2, theme: "alpine" },
   { id: "sunset", name: "Sunset Rush", tag: "Expert · 3.6 km", len: 3600, seed: 53, slope: 0.34, cA: 50, cB: 24, kick: [4, 6], drops: [14, 20], nDrop: 5, gap: [28, 70], mix: { kick: 0.46, rail: 0.22, trees: 0.18, rocks: 0.08, mog: 0.06 }, rival: 0.9, theme: "sunset" },
 ];
+// a fresh mountain every day, generated from the date
+const DKEY = (d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate())(new Date());
+{ const R = rng(DKEY), len = 2400 + (R() * 9 | 0) * 100;
+  TRACKS.push({ id: "daily", daily: true, name: "Daily Drop", tag: `New every day · ${(len / 1000).toFixed(1)} km`, len, seed: DKEY % 99991, slope: 0.26 + R() * 0.07, cA: 28 + R() * 22, cB: 12 + R() * 12, kick: [3.2, 5], drops: [10, 16], nDrop: 2 + (R() * 3 | 0), gap: [30, 80], mix: { kick: 0.48, rail: 0.24, trees: 0.14, rocks: 0.08, mog: 0.06 }, rival: 0.4, theme: ["day", "morning", "alpine", "sunset"][R() * 4 | 0] }); }
+// Showoff mode: score for a medal (silver 60%, bronze 30% of gold)
+const GOLD = { ridge: 30000, alley: 40000, peak: 50000, sunset: 58000, daily: 45000 }, MEDAL = ["", "🥉", "🥈", "🥇"], MEDAL_N = ["NO MEDAL", "BRONZE", "SILVER", "GOLD"];
+const medalOf = (id, sc) => sc >= GOLD[id] ? 3 : sc >= GOLD[id] * 0.6 ? 2 : sc >= GOLD[id] * 0.3 ? 1 : 0;
+// six challenges per mountain; each one is a star, stars unlock boards
+const chal = (id, score, a, b) => [{ text: "Win the race", test: s => s.win }, { text: `Score ${score.toLocaleString()} points in one run`, test: s => s.score >= score },
+  { text: "Collect T-R-I-C-K-Y in one run", test: s => s.letters >= 6 }, a, b, { text: `Gold medal in Showoff (${GOLD[id].toLocaleString()})`, test: s => s.medal >= 3 }];
+const CHALLENGES = {
+  ridge: chal("ridge", 15000, { text: "Land a 720", test: s => s.halves >= 4 }, { text: "Grind one rail for 3 seconds", test: s => s.grind >= 3 }),
+  alley: chal("alley", 25000, { text: "Land a flip with a grab", test: s => s.flipGrab }, { text: "Reach a x4 combo", test: s => s.combo >= 6 }),
+  peak: chal("peak", 35000, { text: "Land a double flip", test: s => s.flips >= 2 }, { text: "Land 10 different tricks in one run", test: s => s.unique >= 10 }),
+  sunset: chal("sunset", 45000, { text: "Land an UBER x2", test: s => s.uber >= 2 }, { text: "Fly through every gold ring", test: s => s.allRings }),
+};
+const STARS = (() => { try { return JSON.parse(localStorage.getItem("pr-stars")) || {}; } catch { return {}; } })(), TOTAL_STARS = Object.values(CHALLENGES).reduce((a, l) => a + l.length, 0);
+const starsOf = id => Object.keys(STARS[id] || {}).length, totalStars = () => Object.keys(CHALLENGES).reduce((a, id) => a + starsOf(id), 0);
+const BOARDS = [{ id: "classic", name: "Classic", need: 0 }, { id: "flames", name: "Flames", need: 3 }, { id: "zebra", name: "Zebra", need: 6 }, { id: "galaxy", name: "Galaxy", need: 10 }, { id: "rainbow", name: "Rainbow", need: 14 }, { id: "gold", name: "Gold", need: 20 }];
+function drawBoard(id, x, w, h, c) {   // a vertical canvas: w across the board, h along it
+  if (id === "flames") { x.fillStyle = "#16161f"; x.fillRect(0, 0, w, h);
+    ["#ff3d1a", "#ff9a1a", "#ffe14d"].forEach((col, k) => { x.fillStyle = col; x.beginPath(); x.moveTo(0, h); for (let i = 0; i <= 8; i++) { const tip = h * (0.22 + 0.13 * k + 0.12 * Math.abs(Math.sin(i * 1.7 + k))); x.lineTo(i / 8 * w, i % 2 ? tip : tip + h * 0.16); } x.lineTo(w, h); x.fill(); }); }
+  else if (id === "zebra") { x.fillStyle = "#f4f4f0"; x.fillRect(0, 0, w, h); x.fillStyle = "#151515"; for (let y = 4; y < h; y += 21) { x.beginPath(); x.moveTo(0, y); x.quadraticCurveTo(w * 0.5, y + 12 * Math.sin(y), w, y + 6); x.lineTo(w, y + 13); x.quadraticCurveTo(w * 0.5, y + 4 + 9 * Math.cos(y), 0, y + 9); x.fill(); } }
+  else if (id === "galaxy") { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#1a0b3d"); g.addColorStop(0.5, "#5a1f8a"); g.addColorStop(1, "#0b1f4d"); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 6; i++) { const cx = Math.random() * w, cy = Math.random() * h, rg = x.createRadialGradient(cx, cy, 0, cx, cy, 30); rg.addColorStop(0, `hsla(${280 + Math.random() * 80},90%,70%,0.5)`); rg.addColorStop(1, "transparent"); x.fillStyle = rg; x.fillRect(0, 0, w, h); }
+    x.fillStyle = "#fff"; for (let i = 0; i < 120; i++) { const sz = Math.random() < 0.9 ? 1 : 2; x.fillRect(Math.random() * w, Math.random() * h, sz, sz); } }
+  else if (id === "rainbow") { for (let i = 0; i < 12; i++) { x.fillStyle = `hsl(${i * 30},90%,58%)`; x.fillRect(0, i * h / 12, w, h / 12 + 1); } }
+  else if (id === "gold") { const g = x.createLinearGradient(0, 0, w, 0); [["#9a6814", 0], ["#ffe27a", 0.3], ["#c8901f", 0.55], ["#fff3b0", 0.75], ["#a8741a", 1]].forEach(([c2, o]) => g.addColorStop(o, c2)); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = "#8a5a10"; x.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 11 : 26; x.lineTo(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r); } x.fill(); }
+  else { x.fillStyle = c.board; x.fillRect(0, 0, w, h); x.fillStyle = c.board2; x.fillRect(0, h * 0.45, w, h * 0.1); }
+}
+const boardCache = {};
+function boardTex(id) { if (!boardCache[id]) { const t = canvasTex(64, 256, (x, w, h) => drawBoard(id, x, w, h, ROSTER[0]), false); t.repeat.set(1 / 0.3, 1 / 1.54); t.offset.set(0.5, 0.5); boardCache[id] = t; } return boardCache[id]; }
+function boardPreview(id) { const v = document.createElement("canvas"); v.width = 64; v.height = 256; drawBoard(id, v.getContext("2d"), 64, 256, CHAR()); const k = document.createElement("canvas"); k.width = 256; k.height = 64; const x = k.getContext("2d"); x.translate(256, 0); x.rotate(Math.PI / 2); x.drawImage(v, 0, 0); return k.toDataURL(); }
+const myBoard = () => { const b = BOARDS.find(b => b.id === SET.board); return b && b.id !== "classic" && totalStars() >= b.need ? b.id : null; };
 // riders you can pick; the ones you don't pick are your rivals. `uber` names their signature UBER trick.
 const ROSTER = [
   { id: "rio", name: "Rio", kind: "human", blurb: "All-rounder", jacket: "#ff3d6e", pants: "#1b2550", board: "#ffd93d", board2: "#1b2550", helm: "#ffffff", uber: "Board Twirl" },
@@ -162,7 +215,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ==
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 const wrapPi = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const SET = Object.assign({ qual: "fast", sound: true, music: true, track: 0, char: "rio" }, store.get("pr-settings", {})), saveSet = () => store.set("pr-settings", SET);
+const SET = Object.assign({ qual: "fast", sound: true, music: true, track: 0, char: "rio", mode: "race", board: "classic" }, store.get("pr-settings", {})), saveSet = () => store.set("pr-settings", SET);
 const BEST = store.get("pr-best", {});
 const CHAR = () => ROSTER.find(c => c.id === SET.char) || ROSTER[0];
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window; if (isTouch) document.body.classList.add("touch");
@@ -267,6 +320,12 @@ function buildCourse(def) {
   // gold rings at the top of the arc off each big kicker and cliff (for a rider at ~110 km/h)
   for (const f of F) if (f.type === "kick" && !f.roller && f.H > 3) { const lip = f.s0 + f.L - 0.05; rings.push(apex(lip, f.u, 30, 30 * (baseSlope(lip) + 2 * f.H / f.L))); }
   for (const d of drops) rings.push(apex(d.s0, 0, 33, 33 * (baseSlope(d.s0 - 1) + 2 * 1.4 / 12)));
+  // T-R-I-C-K-Y letters: two over rails, two in the air off kickers, the rest up on the banks
+  const R3 = rng(def.seed * 13 + 5), take = (arr, n) => { const out = []; arr = arr.slice(); while (out.length < n && arr.length) out.push(arr.splice(R3() * arr.length | 0, 1)[0]); return out; };
+  const L6 = [...take(C.rails.filter(f => f.s1 - f.s0 > 30).map(f => { const m = (f.s0 + f.s1) / 2; return { s: m, u: f.u, y: hgt(m, f.u) + f.hgt + 1.0 }; }), 2),
+    ...take(F.filter(f => f.type === "kick" && !f.roller && !f.mega && f.H > 2.6).map(f => { const lip = f.s0 + f.L - 0.05, a = apex(lip, f.u, 26, 26 * (baseSlope(lip) + 2 * f.H / f.L)); return { s: a.s, u: f.u, y: a.y }; }), 2)];
+  for (let tries = 0; L6.length < 6 && tries < 500; tries++) { const s = 150 + R3() * (def.len - 450); if (!free(s - 15, s + 15) || L6.some(l => Math.abs(l.s - s) < 60)) continue; const u = (R3() < 0.5 ? -1 : 1) * (LANE + 5); L6.push({ s, u, y: hgt(s, u) + 1.2 }); }
+  C.letters = L6.sort((a, b) => a.s - b.s).map((l, i) => ({ ...l, ch: "TRICKY"[i], got: false }));
   return C;
 }
 function apex(s, u, v, vy) {   // fly a test rider off a lip; the ring goes at the highest point of the arc
@@ -375,7 +434,8 @@ const tabbyTex = canvasTex(128, 128, (x, w, h) => {   // ginger tabby fur: wavy 
 const dotTex = canvasTex(32, 32, x => { const g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, "#fff"); g.addColorStop(0.4, "rgba(255,255,255,0.7)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 32, 32); }, false);
 
 // ---------- course meshes ----------
-let courseGroup = null, ringMeshes = [];
+let courseGroup = null, ringMeshes = [], letterMeshes = [];
+const letterTex = {};
 const tmpC = new THREE.Color(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), PV = new THREE.Vector3(), SC = new THREE.Vector3(), YAX = new THREE.Vector3(0, 1, 0);
 function treeGeometry() {   // three snow-laden tiers + trunk, merged into one geometry with vertex colours
   const parts = [], green = new THREE.Color("#2f6b4a"), dark = new THREE.Color("#22523a"), snow = new THREE.Color("#f2f7ff"), bark = new THREE.Color("#5a3a22");
@@ -473,6 +533,8 @@ function buildCourseMeshes() {
   // gold trick rings
   const ringGeo = new THREE.TorusGeometry(2.4, 0.22, 10, 32), ringMat = new THREE.MeshLambertMaterial({ color: "#ffd93d", emissive: "#a86a00" });
   ringMeshes = T.rings.map(r => { const m = new THREE.Mesh(ringGeo, ringMat); world(r.s, r.u, r.y, m.position); m.rotation.y = yawOf(r.s, 1, 0); courseGroup.add(m); return m; });
+  letterMeshes = T.letters.map(l => { const t = letterTex[l.ch] ||= canvasTex(128, 128, x => { x.font = "italic 900 108px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round"; x.lineWidth = 16; x.strokeStyle = "#ff3d6e"; x.strokeText(l.ch, 64, 70); x.fillStyle = "#ffd93d"; x.fillText(l.ch, 64, 70); }, false);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); sp.scale.set(2.4, 2.4, 1); world(l.s, l.u, l.y, sp.position); sp.userData.y = sp.position.y; courseGroup.add(sp); return sp; });
 }
 function inflatable(s, text, col) {
   const g = new THREE.Group(), y = hgt(s, 0), mat = new THREE.MeshLambertMaterial({ color: col });
@@ -506,8 +568,9 @@ function makeRider(c, opt = {}) {
   const root = new THREE.Group(), board = new THREE.Group(); root.add(board);
   const sh = new THREE.Shape(); sh.moveTo(0.15, -0.62); sh.lineTo(0.15, 0.62); sh.absarc(0, 0.62, 0.15, 0, Math.PI, false); sh.lineTo(-0.15, -0.62); sh.absarc(0, -0.62, 0.15, Math.PI, Math.PI * 2, false);
   const deckGeo = new THREE.ExtrudeGeometry(sh, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 1, curveSegments: 6 }).rotateX(Math.PI / 2).translate(0, 0.075, 0);
-  board.add(new THREE.Mesh(deckGeo, [L(c.board), L(c.board2)]));
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.006, 0.16), L(c.board2)); stripe.position.set(0, 0.088, 0); board.add(stripe);
+  const bt = opt.player && myBoard() ? boardTex(myBoard()) : null;
+  board.add(new THREE.Mesh(deckGeo, [bt ? rimShader(new THREE.MeshLambertMaterial({ map: bt })) : L(c.board), L(c.board2)]));
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.006, 0.16), L(c.board2)); stripe.position.set(0, 0.088, 0); if (!bt) board.add(stripe);
   for (const z of [-0.27, 0.27]) { const bnd = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.16), dark); bnd.position.set(0, 0.12, z); board.add(bnd); }
   const cap = (r, m) => new THREE.Mesh(new THREE.CapsuleGeometry(r, 1, 4, 12).scale(1, 1 / (1 + 2 * r), 1), m);
   const P = { root, board, thigh: [cap(0.085, pants), cap(0.085, pants)], shin: [cap(0.075, pants), cap(0.075, pants)], boot: [new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.13, 0.17), bootM), new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.13, 0.17), bootM)],
@@ -584,6 +647,8 @@ function poseRider(r, dt) {
   let crouch = r.crouch, lift = 0, tx = 0, tz = 0, arch = 0;
   if (grabbing) { crouch = lerp(crouch, 0.85, gv); lift = 0.34 * gv; if (dir === "none") { tz = -0.55; arch = 0.35; } else if (dir === "up") tx = 0.45; else if (dir === "down") tx = -0.4; else if (dir === "left") tz = 0.25; else tz = -0.3; tx *= gv; tz *= gv; arch *= gv; }
   else if (r.air) { crouch = Math.max(crouch, 0.35); lift = 0.1; }
+  else if (r.press) { crouch = 0.45; tx = r.press === "Nose Press" ? 0.3 : -0.3; }
+  else if (r.grind && GSTY[r.gStyle]) tx = GSTY[r.gStyle][1];
   p.crouch = lerp(p.crouch, crouch, k); p.lift = lerp(p.lift, lift, k); p.tx = lerp(p.tx, tx, k); p.tz = lerp(p.tz, tz, k); p.arch = lerp(p.arch, arch, k);
   m.board.position.set(0, p.lift, 0); m.board.rotation.set(p.tx, 0, p.tz); m.board.updateMatrix();
   const hipY = 0.9 - 0.42 * p.crouch;
@@ -653,10 +718,10 @@ function clearRiders() { for (const r of riders) { scene.remove(r.m.root, r.m.sh
 function startRace(n) {
   curTrack = n; SET.track = n; saveSet(); clearRiders();
   buildCourse(TRACKS[n]); buildCourseMeshes(); applyTheme(TRACKS[n].theme);
-  const me = CHAR(), others = ROSTER.filter(c => c !== me);
-  riders = [newRider(me, 0, false)]; [0, 2, 4].map(k => others[(k + n) % others.length]).forEach((c, i) => riders.push(newRider(c, [-10, 10, -18][i], true)));
+  const me = CHAR(), others = ROSTER.filter(c => c !== me), solo = SET.mode === "showoff";
+  riders = [newRider(me, 0, false)]; if (!solo) [0, 2, 4].map(k => others[(k + n) % others.length]).forEach((c, i) => riders.push(newRider(c, [-10, 10, -18][i], true)));
   for (const r of riders) r.y = hgt(r.s, r.u);
-  P = riders[0]; Object.assign(P, { score: 0, combo: 0, comboT: 0, boost: 0.35, tricky: 0, rings: 0, perfects: 0, ubers: 0, best: null });
+  P = riders[0]; Object.assign(P, { mode: SET.mode, score: 0, combo: 0, comboT: 0, boost: 0.35, tricky: 0, rings: 0, perfects: 0, ubers: 0, best: null, recent: [], unique: new Set(), maxCombo: 0, letters: 0, maxHalves: 0, maxFlips: 0, flipGrab: false, maxGrind: 0, maxUber: 0, press: null }); updLetters();
   $("prog").querySelectorAll("i").forEach(e => e.remove());
   for (const r of riders) { const d = document.createElement("i"); d.style.backgroundImage = `url(${ICONS[r.c.id]})`; d.style.borderColor = r.ai ? r.c.jacket : "#ffd93d"; if (!r.ai) d.style.zIndex = 2; $("prog").append(d); r.dot = d; }
   trailPts = []; trailLast = null; tScale = 1;
@@ -677,6 +742,7 @@ function timeToLand(r) { let s = r.s, u = r.u, y = r.y, vy = r.vy; for (let t = 
 const toward = (v, t, d) => v < t ? Math.min(t, v + d) : Math.max(t, v - d);
 function step(r, inp, dt) {
   r.t += dt; if (r.inv > 0) r.inv -= dt;
+  if (!r.ai && state === "race") letterCheck(r);
   if (r.crash > 0) {
     r.crash -= dt; const sp = Math.hypot(r.vs, r.vu), k = Math.max(0, 1 - 3 * dt);
     r.vs *= k; r.vu *= k; r.s += r.vs * dt; r.u = clamp(r.u + r.vu * dt, -WALL, WALL); r.y = hgt(r.s, r.u); r.vy = 0;
@@ -700,8 +766,10 @@ function step(r, inp, dt) {
       if (timeToLand(r) < 0.35) { const sTo = Math.round(r.spin / Math.PI) * Math.PI, fTo = Math.round(r.flip / (2 * Math.PI)) * 2 * Math.PI, k = 1 - Math.exp(-10 * dt);
         if (!ws && Math.abs(sTo - r.spin) < 1.25) { r.assist += Math.abs(sTo - r.spin) * k; r.spin = lerp(r.spin, sTo, k); r.spinV *= 0.8; }
         if (!wf && Math.abs(fTo - r.flip) < 1.4) { r.assist += Math.abs(fTo - r.flip) * k; r.flip = lerp(r.flip, fTo, k); r.flipV *= 0.8; } }
-      if (inp.grab && !r.grab) { r.grab = true; r.grabDir = Math.abs(inp.steer) > Math.abs(inp.vert) ? (inp.steer < -0.3 ? "left" : inp.steer > 0.3 ? "right" : "none") : (inp.vert < -0.3 ? "up" : inp.vert > 0.3 ? "down" : "none"); }
+      const gd = Math.abs(inp.steer) > Math.abs(inp.vert) ? (inp.steer < -0.3 ? "left" : inp.steer > 0.3 ? "right" : "none") : (inp.vert < -0.3 ? "up" : inp.vert > 0.3 ? "down" : "none");
+      if (inp.grab && !r.grab) { r.grab = true; r.grabDir = gd; }
       else if (!inp.grab) r.grab = false;
+      else if (gd !== "none" && gd !== r.grabDir) r.grabDir = gd;   // switch grabs mid-air for a multi-grab
       if (r.grab) { const n = GRAB[r.grabDir]; r.grabs[n] = (r.grabs[n] || 0) + dt; }
       // UBER (TRICKY only): hold boost to kick the board off and twirl it; let go to catch it before you land
       if (!inp.boost) r.lockB = false;
@@ -730,8 +798,10 @@ function step(r, inp, dt) {
     r.boosting = !r.ai && inp.boost && (r.boost > 0 || r.tricky > 0);
     if (r.boosting) { push += BOOST_ACC; if (!r.tricky) r.boost = Math.max(0, r.boost - BOOST_USE * dt); if (!r.wasBoost) SND.boost(); }
     r.wasBoost = r.boosting;
+    // butter: hold GRAB on the ground for a nose/tail press; it keeps your combo alive between jumps
+    if (!r.ai) { if (inp.grab && sp > 4) { if (!r.press) { r.press = inp.vert < -0.3 ? "Nose Press" : "Tail Press"; r.pressT = 0; } r.pressT += dt; } else if (r.press) endPress(r); }
     as += bx * push; au += bz * push;
-    const fr = FRIC + (brake ? 7 : 0) + DRAG * (tuck ? 0.6 : 1) * sp * sp + skid * 0.25;
+    const fr = FRIC + (brake ? 7 : 0) + (r.press ? 0.6 : 0) + DRAG * (tuck ? 0.6 : 1) * sp * sp + skid * 0.25;
     if (sp > 0.05) { as -= fr * r.vs / sp; au -= fr * r.vu / sp; }
     r.vs += as * dt; r.vu += au * dt; if (r.finish && !r.ai || r.finish && r.s > T.len + 30) { r.vs *= 1 - 1.2 * dt; r.vu *= 1 - 1.2 * dt; }
     if (r.vs < 0.5 && state === "race") r.vs = 0.5;
@@ -750,7 +820,8 @@ function step(r, inp, dt) {
   if (!r.ai && r.inv <= 0) { const b = T.ob[Math.floor(r.s / 20)], b2 = T.ob[Math.floor(r.s / 20) + 1]; for (const o of [...(b || []), ...(b2 || [])]) { const ds = o.s - r.s, du = o.u - r.u; if (ds * ds + du * du < (o.r * o.sc + 0.45) ** 2 && r.y - hgt(o.s, o.u) < o.h * o.sc) { crash(r, o.kind === "tree" ? "TIMBER!" : "ROCKED!"); break; } } }
   if (!r.finish && r.s >= T.len) { r.finish = raceT; if (!r.ai) finishRace(); }
 }
-function takeoff(r) { Object.assign(r, { air: true, airT: 0, spin: 0, flip: 0, spinV: 0, flipV: 0, grabs: {}, grab: false, spinVis: 0, aiTrick: false, assist: 0, uber: 0, uberV: 0, uberAmt: 0, uberHeld: false }); if (!r.ai) { const i = input(); r.lockS = Math.abs(i.steer) >= 0.2; r.lockV = Math.abs(i.vert) >= 0.2; r.lockB = i.boost; r.takeVy = r.vy; } }
+function endPress(r) { if (r.pressT >= 0.4) award(r.press + " " + r.pressT.toFixed(1) + "s", Math.round(60 + r.pressT * 260)); r.press = null; }
+function takeoff(r) { if (r.press) endPress(r); Object.assign(r, { air: true, airT: 0, spin: 0, flip: 0, spinV: 0, flipV: 0, grabs: {}, grab: false, spinVis: 0, aiTrick: false, assist: 0, uber: 0, uberV: 0, uberAmt: 0, uberHeld: false }); if (!r.ai) { const i = input(); r.lockS = Math.abs(i.steer) >= 0.2; r.lockV = Math.abs(i.vert) >= 0.2; r.lockB = i.boost; r.takeVy = r.vy; } }
 function land(r, gy) {
   const impact = -r.vy; r.air = false; r.y = gy; r.vy = 0;
   const yr = Math.abs(wrapPi(r.spin)), yo = Math.min(yr, Math.PI - yr), po = Math.abs(wrapPi(r.flip));
@@ -761,6 +832,7 @@ function land(r, gy) {
   if (r.airT < 0.3 && Math.abs(r.spin) < 1 && Math.abs(r.flip) < 1) { r.spin = r.flip = 0; return; }
   if (yo > 1.3 || po > 1.45 || r.grabV > 0.6) { crash(r, r.grabV > 0.6 ? "STILL GRABBING!" : "WIPEOUT!"); return; }
   const t = scoreTrick(r), perfect = t && r.assist < 0.25 && yo < 0.25 && po < 0.3, ub = Math.round(Math.abs(r.uber) / (2 * Math.PI));
+  { const hv = Math.round(Math.abs(r.spin) / Math.PI), fl = Math.round(Math.abs(r.flip) / (2 * Math.PI)); P.maxHalves = Math.max(P.maxHalves, hv); P.maxFlips = Math.max(P.maxFlips, fl); P.maxUber = Math.max(P.maxUber, ub); if (fl && Object.values(r.grabs).some(g => g > 0.15)) P.flipGrab = true; }
   r.spin = r.flip = r.uber = r.uberAmt = 0; SND.land(impact > 10); shake = Math.min(1, impact / 18);
   spray(world(r.s, r.u, r.y), 0, 3, 0, 14 + Math.min(30, impact * 1.5), 5);
   if (t) { if (perfect) { t.pts = Math.round(t.pts * 1.25); P.perfects++; } award(t.name, t.pts, perfect); }
@@ -770,7 +842,7 @@ function scoreTrick(r) {
   const halves = Math.round(Math.abs(r.spin) / Math.PI), flips = Math.round(Math.abs(r.flip) / (2 * Math.PI)), parts = [];
   let pts = Math.round(r.airT * 60);
   const ubers = Math.round(Math.abs(r.uber || 0) / (2 * Math.PI)); if (ubers) { parts.push("UBER " + r.c.uber + (ubers > 1 ? " x" + ubers : "")); pts += 900 * ubers; }
-  for (const [n, t] of Object.entries(r.grabs).filter(([, t]) => t > 0.15).sort((a, b) => b[1] - a[1])) { parts.push(n); pts += Math.round(150 + t * 300); }
+  let ng = 0; for (const [n, t] of Object.entries(r.grabs).filter(([, t]) => t > 0.15).sort((a, b) => b[1] - a[1])) { parts.push(n); pts += Math.round(150 + t * 300) + (ng++ ? 200 : 0); }
   const deg = halves * 180, mult = flips > 2 ? "Triple " : flips > 1 ? "Double " : "";
   if (flips && halves) { parts.push(mult + (r.flip > 0 ? "Rodeo " : "Misty ") + deg); pts += halves * 130 + flips * 520 + halves * flips * 90; }
   else if (flips) { parts.push(mult + (r.flip > 0 ? "Backflip" : "Frontflip")); pts += flips * 520; }
@@ -778,17 +850,22 @@ function scoreTrick(r) {
   if (!parts.length) return r.airT > 1.2 ? { name: "Big Air", pts } : null;
   return { name: parts.join(" "), pts };
 }
+const COMBO_T = 2.5;
 function award(name, pts, perfect) {
-  const p = P; if (p.comboT > 0) p.combo++; else p.combo = 0; p.comboT = 3;
-  const cm = 1 + Math.min(4, p.combo) * 0.5, total = Math.round(pts * cm * (p.tricky > 0 ? 2 : 1)); p.score += total;
+  const p = P, key = name.replace(/ [\d.]+s$/, "").replace(/ to rail$/, "");
+  if (p.comboT > 0) p.combo++; else p.combo = 0; p.comboT = COMBO_T; p.maxCombo = Math.max(p.maxCombo, p.combo);
+  // the same trick again is worth less; mix it up
+  const rep = p.recent.filter(k => k === key).length, fresh = !p.unique.has(key), rf = [1, 0.7, 0.45, 0.25][Math.min(3, rep)];
+  p.recent.push(key); if (p.recent.length > 8) p.recent.shift(); p.unique.add(key);
+  const cm = 1 + Math.min(8, p.combo) * 0.5, total = Math.round(pts * rf * cm * (p.tricky > 0 ? 2 : 1)); p.score += total;
   if (!p.best || total > p.best.pts) p.best = { name, pts: total };
   if (!p.tricky) { p.boost = Math.min(1, p.boost + total / 2000); if (p.boost >= 1) goTricky(); }
-  trickShow(name, total, [perfect ? "PERFECT!" : "", p.combo ? `COMBO x${cm}` : "", p.tricky > 0 ? "TRICKY x2" : ""].filter(Boolean).join(" · "));
+  trickShow(name, total, [perfect ? "PERFECT!" : "", rep ? `REPEAT −${Math.round((1 - rf) * 100)}%` : fresh && p.unique.size > 1 ? "NEW TRICK!" : "", p.combo ? `COMBO x${cm}` : "", p.tricky > 0 ? "TRICKY x2" : ""].filter(Boolean).join(" · "));
   if (perfect) SND.perfect(); SND.trick(p.combo);
 }
 function goTricky() { P.tricky = TRICKY_T; msg("IT'S TRICKY!", 1.8, true, true); SND.tricky(); voice(P.c, "yay"); }
 function crash(r, why) {
-  if (r.ai) return; Object.assign(r, { crash: 1.6, air: false, grind: null, combo: 0, comboT: 0, grab: false, grabV: 0, uber: 0, uberV: 0, uberAmt: 0, uberHeld: false }); r.y = hgt(r.s, r.u); shake = 1;
+  if (r.ai) return; Object.assign(r, { crash: 1.6, air: false, grind: null, combo: 0, comboT: 0, grab: false, grabV: 0, uber: 0, uberV: 0, uberAmt: 0, uberHeld: false, press: null }); r.y = hgt(r.s, r.u); shake = 1;
   SND.crash(); voice(r.c, "crash"); msg(why, 1.3, true); spray(world(r.s, r.u, r.y), 0, 3, 0, 40, 6); if (navigator.vibrate) try { navigator.vibrate(120); } catch {}
 }
 function respawn(r) { Object.assign(r, { air: false, spin: 0, flip: 0, spinV: 0, flipV: 0, spinVis: 0, th: 0, vu: 0, vy: 0, inv: 1.6, crouch: 0 }); r.vs = Math.max(r.vs, 10); r.u = clamp(r.u, -LANE + 3, LANE - 3); r.y = hgt(r.s, r.u); }
@@ -796,17 +873,30 @@ function railCatch(r) {
   if (r.vy > 0) return;
   for (const f of T.rails) { if (r.s < f.s0 || r.s > f.s1 || Math.abs(r.u - f.u) > 1) continue; const ry = hgt(r.s, f.u) + f.hgt;
     if (r.y <= ry + 0.4 && r.y >= ry - 0.6) { const t = r.airT > 0.3 ? scoreTrick(r) : null; if (t) award(t.name + " to rail", t.pts);
-      Object.assign(r, { grind: f, grindT: 0, air: false, u: f.u, y: ry, vu: 0, th: 0, grab: false, grabV: 0, spin: 0, flip: 0, spinV: 0, flipV: 0, spinVis: 0, uber: 0, uberV: 0, uberAmt: 0, uberHeld: false }); SND.land(); return; } }
+      const i = input(), st = Math.abs(i.steer) > 0.4 ? (i.steer > 0 ? "Boardslide" : "Lipslide") : i.vert < -0.4 ? "Nosegrind" : i.vert > 0.4 ? "Tailslide" : "50-50";
+      Object.assign(r, { gStyle: st, gStyles: [st], gGrab: i.grab, bal: 0, gSeed: Math.random() * 9, gDrift: (Math.random() < 0.5 ? -1 : 1) * (0.22 + Math.random() * 0.16), grind: f, grindT: 0, air: false, u: f.u, y: ry, vu: 0, th: 0, grab: false, grabV: 0, spin: 0, flip: 0, spinV: 0, flipV: 0, spinVis: 0, uber: 0, uberV: 0, uberAmt: 0, uberHeld: false }); SND.land(); return; } }
 }
 function grindStep(r, inp, dt) {
   const f = r.grind, gs = (hgt(r.s + 0.4, f.u) - hgt(r.s - 0.4, f.u)) / 0.8;
   r.vs += (-G * gs / (1 + gs * gs) - 0.1) * dt; r.vs = Math.max(r.vs, 5); r.grindT += dt;
   const ny = hgt(r.s + r.vs * dt, f.u) + f.hgt; r.vy = (ny - r.y) / dt; r.s += r.vs * dt; r.y = ny; r.u = f.u;
-  r.crouch = lerp(r.crouch, 0.4, 0.2); r.lean = Math.sin(r.t * 7) * 0.3; r.spinVis = lerp(r.spinVis, Math.PI / 2, 1 - Math.exp(-14 * dt));   // boardslide
+  r.crouch = lerp(r.crouch, 0.4, 0.2); r.spinVis = lerp(r.spinVis, GSTY[r.gStyle][0], 1 - Math.exp(-14 * dt));
+  // balance drifts more the longer you grind: steer against it
+  r.bal += ((r.grindT > 0.6 ? r.bal * 0.8 + r.gDrift + 0.12 * Math.sin(r.t * 3 + r.gSeed) : 0) + inp.steer * 1.8) * dt; r.lean = r.bal * 0.9;
+  if (inp.grab && !r.gGrab) { r.gStyle = GORDER[(GORDER.indexOf(r.gStyle) + 1) % GORDER.length]; r.gStyles.push(r.gStyle); SND.trick(0); } r.gGrab = inp.grab;   // switch-up
+  if (Math.abs(r.bal) > 1) { const sd = Math.sign(r.bal); r.grind = null; r.charge = 0; r.u += sd * 1.3; r.vu = sd * 3; r.vy = 0; r.y += 0.05; takeoff(r); P.combo = 0; P.comboT = 0; msg("BAILED!", 1, true); SND.land(); return; }
   if (Math.random() < 0.8) spray(world(r.s, r.u, r.y), (Math.random() - 0.5) * 3, 2, 3, 2, 1.5); if (Math.random() < dt * 16) SND.grind();
   const off = r.s >= f.s1, pop = !inp.jump && r.charge > 0; if (inp.jump) r.charge = Math.min(1, r.charge + dt * 1.8);
-  if (off || pop) { award("Boardslide " + r.grindT.toFixed(1) + "s", Math.round(r.grindT * 340)); r.grind = null; r.vy = Math.max(r.vy, 0) + (pop ? 4.5 + 3 * r.charge : 2); r.charge = 0; r.y += 0.05; const sv = r.spinVis; takeoff(r); r.spin = sv; }
+  if (off || pop) { award(r.gStyles.join(" to ") + " " + r.grindT.toFixed(1) + "s", Math.round(r.grindT * 340 + (r.gStyles.length - 1) * 250)); P.maxGrind = Math.max(P.maxGrind, r.grindT); r.grind = null; r.vy = Math.max(r.vy, 0) + (pop ? 4.5 + 3 * r.charge : 2); r.charge = 0; r.y += 0.05; const sv = r.spinVis; takeoff(r); r.spin = sv; }
 }
+const GSTY = { "50-50": [0, 0], Boardslide: [Math.PI / 2, 0], Lipslide: [-Math.PI / 2, 0], Nosegrind: [0, 0.3], Tailslide: [Math.PI / 2, -0.3] }, GORDER = Object.keys(GSTY);
+function letterCheck(r) {
+  T.letters.forEach((l, i) => { if (l.got || Math.abs(l.s - r.s) > 2.5 || Math.hypot(l.u - r.u, l.y - r.y - 0.8) > 2.4) return;
+    l.got = true; letterMeshes[i].visible = false; r.letters++; r.score += 500; SND.ring(); tone(880 + r.letters * 110, 0.3, "triangle", 0.08, 0, 0.1);
+    if (r.letters >= 6) { r.score += 2000; msg("T-R-I-C-K-Y! +2000", 1.8, true, true); if (!r.tricky) goTricky(); } else msg(`${l.ch}  +500`, 0.9, true, true);
+    updLetters(); });
+}
+const updLetters = () => { $("letters").innerHTML = T.letters.map(l => `<span class="${l.got ? "got" : ""}">${l.ch}</span>`).join(""); };
 function ringCheck(r) {
   T.rings.forEach((g, i) => { if (g.got || Math.abs(g.s - r.s) > 2) return; if (Math.hypot(g.u - r.u, g.y - r.y - 0.8) < 2.6) { g.got = true; ringMeshes[i].visible = false; r.score += 250; r.rings++; if (!r.tricky) { r.boost = Math.min(1, r.boost + 0.15); if (r.boost >= 1) goTricky(); } SND.ring(); msg("RING +250", 0.9, true, true); } });
 }
@@ -826,13 +916,14 @@ function update(rdt) {
     for (const r of riders) if (r.ai) { const lead = r.s - P.s; r.push = T.def.rival + r.skill - clamp(lead / 40, -2.5, 2) + (P.finish ? 2 : 0); }
     const h = dt / 2;
     for (let i = 0; i < 2; i++) for (const r of riders) step(r, r.ai ? aiInput(r) : (state === "done" ? { steer: 0, vert: 0.5 } : inp), h);
-    if (P.comboT > 0 && !P.air && !P.grind) P.comboT -= dt;
+    if (P.comboT > 0 && !P.air && !P.grind && !P.press) P.comboT -= dt;
     if (P.tricky > 0) { P.tricky -= dt; if (P.tricky <= 0) { P.tricky = 0; P.boost = 0.3; } }
     if (state === "done") { doneT += rdt; if (doneT > 2.4 && !$("results").classList.contains("show")) showResults(); }
   }
   for (const r of riders) placeRider(r, dt);
   updateTrail(P); updateCamera(rdt); updateParticles(dt); updateFlakes(dt);
   for (const m of ringMeshes) if (m.visible) m.rotation.z = clock * 1.5;
+  letterMeshes.forEach((m, i) => { m.position.y = m.userData.y + Math.sin(clock * 3 + i) * 0.25; });
   const kmh = Math.hypot(P.vs, P.vu) * 3.6; hud(rdt); windSet(kmh, P.air); drawFx(kmh, P.boosting, P.tricky > 0, rdt);
   $("vig").style.opacity = P.boosting || P.tricky > 0 ? 1 : 0; $("vig").classList.toggle("tricky", P.tricky > 0);
 }
@@ -889,24 +980,39 @@ const fmtT = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}
 function place(r) { let n = 1; for (const o of riders) if (o !== r && (o.finish && (!r.finish || o.finish < r.finish) || !o.finish && !r.finish && o.s > r.s)) n++; return n; }
 function hud(dt) {
   if (!P) return;
-  const pl = place(P); $("pos").innerHTML = `${pl}<small>${ORD(pl).slice(-2)} / 4</small>`;
+  if (P.mode === "showoff") { const id = T.def.id, m = medalOf(id, P.score), nx = m < 3 ? GOLD[id] * [0.3, 0.6, 1][m] : 0; $("pos").innerHTML = `${MEDAL[m] || "⭐"}<small> ${nx ? "next " + MEDAL[m + 1] + " " + Math.round(nx).toLocaleString() : "GOLD!"}</small>`; }
+  else { const pl = place(P); $("pos").innerHTML = `${pl}<small>${ORD(pl).slice(-2)} / 4</small>`; }
+  const cb = $("combo"); if (P.combo > 0 && P.comboT > 0) { cb.style.opacity = 1; cb.firstChild.textContent = "x" + (1 + Math.min(8, P.combo) * 0.5); cb.querySelector("b").style.width = P.comboT / COMBO_T * 100 + "%"; } else cb.style.opacity = 0;
+  $("bal").style.display = P.grind ? "block" : "none"; if (P.grind) $("bal").firstChild.style.left = 50 + clamp(P.bal, -1, 1) * 50 + "%";
   $("time").textContent = fmtT(P.finish || raceT);
   $("spd").innerHTML = `${Math.round(Math.hypot(P.vs, P.vu) * 3.6)}<small> km/h</small>`; $("score").textContent = `${P.score.toLocaleString()} pts`;
   $("boostFill").style.width = (P.tricky > 0 ? P.tricky / TRICKY_T : P.boost) * 100 + "%"; $("boostWrap").classList.toggle("tricky", P.tricky > 0); $("boostLbl").textContent = P.tricky > 0 ? (P.air ? "HOLD BOOST: UBER!" : "TRICKY!") : "BOOST";
   for (const r of riders) r.dot.style.left = clamp(r.s / T.len, 0, 1) * 100 + "%";
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $("msg").style.opacity = 0; }
   if (trickT > 0) { trickT -= dt; if (trickT <= 0) $("trick").style.opacity = 0; }
-  const live = P.air && state === "race" && P.airT > 0.3 ? scoreTrick(P) : P.grind ? { name: "Boardslide " + P.grindT.toFixed(1) + "s", pts: Math.round(P.grindT * 340) } : null;
+  const live = P.air && state === "race" && P.airT > 0.3 ? scoreTrick(P) : P.grind ? { name: P.gStyles.join(" to ") + " " + P.grindT.toFixed(1) + "s", pts: Math.round(P.grindT * 340 + (P.gStyles.length - 1) * 250) } : P.press && P.pressT > 0.4 ? { name: P.press + " " + P.pressT.toFixed(1) + "s", pts: Math.round(60 + P.pressT * 260) } : null;
   if (live) { const e = $("trick"); e.classList.remove("pop"); e.innerHTML = `<div class="n">${live.name}</div><div class="p">${live.pts.toLocaleString()}</div>`; e.style.opacity = 1; trickT = 0.3; }
 }
-function finishRace() { state = "done"; doneT = 0; SND.finish(); const pl = place(P); msg(pl === 1 ? "1st PLACE!" : ORD(pl).toUpperCase() + "!", 2.2, false, pl === 1); }
+function finishRace() { state = "done"; doneT = 0; SND.finish(); if (P.press) endPress(P);
+  if (P.mode === "showoff") { const m = medalOf(T.def.id, P.score); msg(m ? MEDAL_N[m] + "!" : "FINISHED", 2.2, false, m === 3); return; }
+  const pl = place(P); msg(pl === 1 ? "1st PLACE!" : ORD(pl).toUpperCase() + "!", 2.2, false, pl === 1); }
 function showResults() {
-  const pl = place(P), tr = TRACKS[curTrack], b = BEST[tr.id] || {};
-  const newTime = !b.time || P.finish < b.time, newScore = !b.score || P.score > b.score;
-  BEST[tr.id] = { time: newTime ? P.finish : b.time, score: Math.max(b.score || 0, P.score), place: Math.min(b.place || 9, pl) }; store.set("pr-best", BEST);
-  $("resPlace").innerHTML = `<img class="resIcon" src="${ICONS[P.c.id]}" alt="">${pl === 1 ? "🥇" : pl === 2 ? "🥈" : pl === 3 ? "🥉" : "🏂"} ${ORD(pl).toUpperCase()}`;
-  $("resQuip").textContent = pl === 1 ? "King of the mountain!" : pl === 4 ? "Land tricks to fill your boost, and fill it to go TRICKY." : "So close. Go bigger off the cliffs and boost past them.";
-  $("resStats").innerHTML = [["Mountain", tr.name], ["Time", fmtT(P.finish) + (newTime ? " ⭐ best" : "")], ["Trick score", P.score.toLocaleString() + (newScore && P.score ? " ⭐ best" : "")], ["Best trick", P.best ? `${P.best.name} (${P.best.pts.toLocaleString()})` : "–"], ["Rings", `${P.rings} / ${T.rings.length}`], ["Perfect landings", P.perfects], ["Uber tricks", P.ubers || 0], ["Best finish", ORD(BEST[tr.id].place)]].map(([a, v]) => `<div class="stat"><span>${a}</span><b>${v}</b></div>`).join("");
+  const tr = TRACKS[curTrack], solo = P.mode === "showoff", pl = solo ? 1 : place(P), medal = medalOf(tr.id, P.score), before = totalStars();
+  let b = BEST[tr.id] || {}; if (tr.daily && b.day !== DKEY) b = {};
+  const newTime = !solo && (!b.time || P.finish < b.time), newScore = !b.score || P.score > b.score;
+  BEST[tr.id] = { day: tr.daily ? DKEY : undefined, time: newTime ? P.finish : b.time, score: Math.max(b.score || 0, P.score), place: solo ? b.place : Math.min(b.place || 9, pl), medal: Math.max(b.medal || 0, solo ? medal : 0) }; store.set("pr-best", BEST);
+  // challenges -> stars -> boards
+  const st = { win: !solo && pl === 1, score: P.score, letters: P.letters, halves: P.maxHalves, flips: P.maxFlips, flipGrab: P.flipGrab, grind: P.maxGrind, combo: P.maxCombo, unique: P.unique.size, uber: P.maxUber, allRings: T.rings.length > 0 && P.rings >= T.rings.length, medal: solo ? medal : 0 };
+  const got = STARS[tr.id] ||= {}, fresh = []; (CHALLENGES[tr.id] || []).forEach((c, i) => { if (!got[i] && c.test(st)) { got[i] = 1; fresh.push(c.text); } }); store.set("pr-stars", STARS);
+  const unlocked = BOARDS.filter(bd => bd.need > before && bd.need <= totalStars());
+  const icon = `<img class="resIcon" src="${ICONS[P.c.id]}" alt="">`;
+  $("resPlace").innerHTML = solo ? `${icon}${MEDAL[medal] || "⭐"} ${MEDAL_N[medal]}` : `${icon}${pl === 1 ? "🥇" : pl === 2 ? "🥈" : pl === 3 ? "🥉" : "🏂"} ${ORD(pl).toUpperCase()}`;
+  $("resQuip").textContent = solo ? (medal < 3 ? `Gold needs ${GOLD[tr.id].toLocaleString()}. Mix up your tricks and keep the combo going.` : "Trick legend!") : pl === 1 ? "King of the mountain!" : pl === 4 ? "Land tricks to fill your boost, and fill it to go TRICKY." : "So close. Go bigger off the cliffs and boost past them.";
+  const rows = [["Mountain", tr.name], !solo && ["Time", fmtT(P.finish) + (newTime ? " ⭐ best" : "")], ["Trick score", P.score.toLocaleString() + (newScore && P.score ? " ⭐ best" : "")], ["Best trick", P.best ? `${P.best.name} (${P.best.pts.toLocaleString()})` : "–"],
+    ["Best combo", "x" + (1 + Math.min(8, P.maxCombo) * 0.5)], ["Different tricks", P.unique.size], ["Letters", `${P.letters} / 6`], ["Rings", `${P.rings} / ${T.rings.length}`], ["Perfect landings", P.perfects], ["Uber tricks", P.ubers || 0],
+    !tr.daily && ["Stars here", `★ ${starsOf(tr.id)} / 6`]].filter(Boolean);
+  $("resStats").innerHTML = (fresh.length || unlocked.length ? `<div id="resNew">${fresh.map(t => "★ " + t).join("<br>")}${unlocked.map(u => `<br>🏂 New board unlocked: ${u.name}!`).join("")}</div>` : "") + rows.map(([a, v]) => `<div class="stat"><span>${a}</span><b>${v}</b></div>`).join("");
+  if (fresh.length) SND.tricky();
   $("nextBtn").style.display = curTrack < TRACKS.length - 1 ? "" : "none";
   $("results").classList.add("show"); $("pad").classList.remove("on");
 }
@@ -935,21 +1041,27 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && (st
 function hideOverlays() { for (const id of ["menu", "pause", "results"]) $(id).classList.remove("show"); }
 function pauseGame() { state = "paused:" + state; $("pause").classList.add("show"); $("pad").classList.remove("on"); fxc.clearRect(0, 0, fx.width, fx.height); }
 function resume() { if (!state.startsWith("paused")) return; state = state.slice(7); $("pause").classList.remove("show"); $("pad").classList.add("on"); }
-function toMenu() { state = "menu"; menuRider(); hideOverlays(); $("pad").classList.remove("on"); renderMenu(); $("menu").classList.add("show"); fxc.clearRect(0, 0, fx.width, fx.height); $("vig").style.opacity = 0; }
+function toMenu() { state = "menu"; menuRider(); $("letters").innerHTML = ""; $("bal").style.display = "none"; $("combo").style.opacity = 0; hideOverlays(); $("pad").classList.remove("on"); renderMenu(); $("menu").classList.add("show"); fxc.clearRect(0, 0, fx.width, fx.height); $("vig").style.opacity = 0; }
 function renderMenu() {
   const ch = $("chars"); ch.replaceChildren();
   ROSTER.forEach(c => { const b = document.createElement("button"); b.className = "b" + (c.id === CHAR().id ? " on" : ""); b.innerHTML = `<img src="${ICONS[c.id]}" alt="">${c.name}<small>${c.blurb}</small>`;
     b.onclick = () => { SET.char = c.id; saveSet(); renderMenu(); menuRider(); }; ch.append(b); });
+  const ts = totalStars(), bd = $("boards"); bd.replaceChildren(); $("starTot").textContent = `· ★ ${ts} / ${TOTAL_STARS}`;
+  BOARDS.forEach(b => { const btn = document.createElement("button"), lock = ts < b.need; btn.className = "b" + ((myBoard() || "classic") === b.id ? " on" : ""); btn.disabled = lock;
+    btn.innerHTML = `<img src="${boardPreview(b.id)}" alt="">${lock ? "🔒 ★ " + b.need : b.name}`; btn.onclick = () => { SET.board = b.id; saveSet(); renderMenu(); menuRider(); }; bd.append(btn); });
   const g = $("tracks"); g.replaceChildren();
-  TRACKS.forEach((t, i) => { const b = document.createElement("button"), best = BEST[t.id]; b.className = "b" + (i === SET.track ? " on" : "");
-    b.innerHTML = `<span class="medal">${best ? ["", "🥇", "🥈", "🥉"][best.place] || "🏂" : ""}</span>${t.name}<small>${t.tag}${best ? `<br>Best ${fmtT(best.time)} · ${best.score.toLocaleString()} pts` : ""}</small>`;
+  TRACKS.forEach((t, i) => { const b = document.createElement("button"), best = BEST[t.id] && (!t.daily || BEST[t.id].day === DKEY) ? BEST[t.id] : null; b.className = "b" + (i === SET.track ? " on" : "") + (t.daily ? " wide" : "");
+    b.innerHTML = `<span class="medal">${best ? (["", "🥇", "🥈", "🥉"][best.place] || "") + (MEDAL[best.medal] || "") : ""}</span>${t.daily ? "📅 " : ""}${t.name}<small>${t.tag}${t.daily ? "" : ` · ★ ${starsOf(t.id)}/6`}${best ? `<br>Best ${best.time ? fmtT(best.time) + " · " : ""}${best.score.toLocaleString()} pts` : ""}</small>`;
     b.onclick = () => { if (SET.track === i) return; SET.track = i; saveSet(); renderMenu(); showcase(i); }; g.append(b); });
   const opt = (el, key, list) => { const r = $(el); r.replaceChildren(); for (const [v, l] of list) { const b = document.createElement("button"); b.className = "b" + (SET[key] === v ? " on" : ""); b.textContent = l; b.onclick = () => { SET[key] = v; saveSet(); applyQuality(); renderMenu(); }; r.append(b); } };
+  const tr = TRACKS[SET.track] || TRACKS[0], sg = STARS[tr.id] || {};
+  $("chal").innerHTML = tr.daily ? `<div class="muted">A brand-new mountain every day. Beat your best score today, then come back tomorrow.</div>` : (CHALLENGES[tr.id] || []).map((c, i) => `<div class="${sg[i] ? "ok" : ""}">${sg[i] ? "★" : "☆"} ${c.text}</div>`).join("");
+  opt("modeBtns", "mode", [["race", "🏁 Race"], ["showoff", "⭐ Showoff"]]);
   opt("qualBtns", "qual", [["fast", "Graphics: Fast"], ["high", "Graphics: Sharp"]]); opt("soundBtns", "sound", [[true, "Sound on"], [false, "Sound off"]]); opt("musicBtns", "music", [[true, "Music on"], [false, "Music off"]]);
   $("helpTxt").innerHTML = (isTouch
     ? "<b>Left side</b>: drag to steer (you tuck for speed automatically), pull down to brake. <b>JUMP</b>: hold to crouch, release to pop. In the air drag left/right to <b>spin</b> and up/down to <b>flip</b>; hold <b>GRAB</b> (drag direction picks the grab) and let go before you land. "
     : "<b>← →</b> steer · <b>↑</b> tuck · <b>↓</b> brake · <b>Space</b> hold to crouch, release to pop · <b>Shift</b> boost. In the air: <b>← →</b> spin, <b>↑ ↓</b> flip, hold <b>E</b> to grab (arrow held picks Indy / Melon / Nosegrab / Tailgrab / Method) and let go before you land. ")
-    + "Spin and flip together for Rodeos and Mistys. Fly through gold rings. Tricks fill your boost; fill it to go <b>TRICKY</b> (unlimited boost, double points). Pop onto rails to boardslide. While TRICKY, hold <b>BOOST</b> in the air for your rider's <b>UBER</b> trick, and let go before you land.";
+    + "Spin and flip together for Rodeos and Mistys. Fly through gold rings. Tricks fill your boost; fill it to go <b>TRICKY</b> (unlimited boost, double points). Hold <b>GRAB</b> on the ground to butter and keep a combo alive. On rails, steer to keep your balance and tap <b>GRAB</b> to switch grinds. Repeating a trick scores less, so mix it up. Find the hidden <b>T-R-I-C-K-Y</b> letters. <b>Showoff</b> mode is pure score attack for medals. While TRICKY, hold <b>BOOST</b> in the air for your rider's <b>UBER</b> trick, and let go before you land.";
 }
 function applyQuality() { const hi = SET.qual === "high"; const st = hi ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; if (renderer.shadowMap.type !== st) { renderer.shadowMap.type = st; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); } renderer.setPixelRatio(hi ? Math.min(2, devicePixelRatio || 1) : Math.min(1.25, devicePixelRatio || 1)); sun.shadow.mapSize.set(hi ? 2048 : 1024, hi ? 2048 : 1024); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } resize(); }
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); const d = Math.min(1.5, devicePixelRatio || 1); fx.width = innerWidth * d; fx.height = innerHeight * d; }

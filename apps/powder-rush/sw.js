@@ -1,5 +1,5 @@
 // Network-first so updates show up straight away; cache is the offline fallback.
-const CACHE = "powder-rush-v5";
+const CACHE = "powder-rush-v6";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./three.module.min.js"];
 
 self.addEventListener("install", e => {

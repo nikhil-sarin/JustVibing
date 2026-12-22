@@ -134,7 +134,7 @@ const backdrop = new THREE.Group(); scene.add(backdrop);
 
 function range(R, n, hmin, hmax, seed, haze, th) {
   const r = rng(seed), ph = [r() * 9, r() * 9, r() * 9, r() * 9], pos = [], col = [], idx = [], hz = new THREE.Color(th.hor);
-  const rock = new THREE.Color(th.rock).lerp(hz, haze), snow = new THREE.Color("#ffffff").lerp(hz, haze * 0.55), base = new THREE.Color(th.rock).lerp(new THREE.Color("#ffffff"), 0.5).lerp(hz, Math.min(1, haze + 0.3));
+  const rock = new THREE.Color(th.rock).lerp(hz, haze), snow = new THREE.Color("#ffffff").lerp(hz, haze * 0.55), base = new THREE.Color("#f2f6fc").lerp(hz, haze * 0.5);
   for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2;
     const f = Math.max(0, 0.55 * Math.sin(a * 3 + ph[0]) + 0.3 * Math.sin(a * 7 + ph[1]) + 0.22 * Math.abs(Math.sin(a * 17 + ph[2])) + 0.12 * Math.abs(Math.sin(a * 41 + ph[3])) + 0.07 * Math.abs(Math.sin(a * 97 + ph[1])) + 0.25);
     const h = hmin + (hmax - hmin) * f / (1 + 0.4 * f) * 1.3, sl = h - (h - hmin) * 0.42 - 8, x = Math.sin(a) * R, z = Math.cos(a) * R;

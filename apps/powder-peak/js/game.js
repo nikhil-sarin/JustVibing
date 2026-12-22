@@ -101,7 +101,7 @@ function step(r, inp, dt) {
   r.wasBoost = r.boosting;
   if (inp.grab && sp > 4) { if (!r.press) { r.press = inp.vert < -0.3 ? "Nose Press" : "Tail Press"; r.pressT = 0; } r.pressT += dt; } else if (r.press) endPress(r);
   ax += bx * push; az += bz * push;
-  const fr = FRIC + (brake ? 7 : 0) + (r.press ? 0.6 : 0) + DRAG * (tuck ? 0.6 : 1) * sp * sp + skid * 0.25;
+  const fr = FRIC + (brake ? 7 : 0) + (r.press ? 0.6 : 0) + DRAG * (tuck ? 0.6 : 1) * sp * sp + skid * 0.25 + (sp > 28 ? 0.05 * (sp - 28) * (sp - 28) : 0);
   if (sp > 0.05) { ax -= fr * r.vx / sp; az -= fr * r.vz / sp; }
   r.vx += ax * dt; r.vz += az * dt;
   if (sp < 0.3 && (brake || slope < FRIC / G)) { const s2 = Math.hypot(r.vx, r.vz); if (s2 < 0.35 && push === 0) { r.vx = r.vz = 0; } }
@@ -153,11 +153,11 @@ function crash(r, why) {
   Object.assign(r, { crash: 1.6, air: false, grind: null, combo: 0, comboT: 0, grab: false, grabV: 0, uber: 0, uberV: 0, uberAmt: 0, uberHeld: false, press: null }); r.y = hgt(r.x, r.z); shake = 1; P.combo = 0; P.comboT = 0;
   SND.crash(); voice(r.c, "crash"); msg(why, 1.3, true); spray(V2.set(r.x, r.y, r.z), 0, 3, 0, 40, 6); if (navigator.vibrate) try { navigator.vibrate(120); } catch {}
 }
-function respawn(r) {
-  const h = r.hist.length > 4 ? r.hist[r.hist.length - 5] : r.hist[0];
-  if (h) { r.x = h[0]; r.z = h[1]; r.yaw = h[2]; } r.hist.length = 0;
-  Object.assign(r, { air: false, spin: 0, flip: 0, spinV: 0, flipV: 0, spinVis: 0, vy: 0, inv: 1.6, crouch: 0 });
-  const sp = h ? Math.min(h[3], 8) : 0; r.vx = -Math.sin(r.yaw) * sp; r.vz = -Math.cos(r.yaw) * sp; r.y = hgt(r.x, r.z);
+function respawn(r) {   // dig out where you landed: step clear of whatever you hit, then point down the hill
+  r.hist.length = 0; r.y = hgt(r.x, r.z);
+  for (let k = 0; k < 12; k++) { const h = hitTest(r); if (!h) break; r.x += h.nx * (h.d + 0.6); r.z += h.nz * (h.d + 0.6); r.y = hgt(r.x, r.z); }
+  Object.assign(r, { air: false, spin: 0, flip: 0, spinV: 0, flipV: 0, spinVis: 0, vy: 0, inv: 1.6, crouch: 0, yaw: fallYaw(r.x, r.z) });
+  const sp = Math.min(6, Math.hypot(r.vx, r.vz)); r.vx = -Math.sin(r.yaw) * sp; r.vz = -Math.cos(r.yaw) * sp; r.y = hgt(r.x, r.z);
 }
 function railCatch(r) {
   if (r.vy > 0) return; const fs = featsAt(r.x, r.z); if (!fs) return;
@@ -231,6 +231,7 @@ const CH_TXT = {
   race: c => `${c.npc.c.name} bets you can't beat them to the bottom of <b>${c.trail.name}</b>. Stay on the trail and get there first.`,
   gates: c => `Ride through all ${c.gates} gates down <b>${c.trail.name}</b> and beat the clock. Each missed gate costs 3 seconds.`,
   tricks: c => `${c.npc.c.name} wants to see style: score <b>${c.target.toLocaleString()}</b> points on your way down <b>${c.trail.name}</b>.`,
+  avalanche: c => `${c.npc.c.name} knows the slope above <b>${c.trail.name}</b> is loaded. Drop in, kick it off, and stay ahead of the slide all the way to the bottom. If it catches you, you're buried.`,
   air: c => `${c.npc.c.name} dares you: <b>${c.title.replace(/^Land /, "land ")}</b>. You have two minutes.`,
 };
 function talk(c) {
@@ -264,7 +265,7 @@ function makeGates(c) {
 }
 function clearGates() { for (const g of gateObjs) disposeObj(g); gateObjs = []; }
 function endChallenge(win, why) {
-  const ch = P.ch, c = ch.c; P.ch = null; clearGates(); if (rival) rival.m.root.visible = false; c.npc.m.root.visible = true; $("chHud").style.display = "none";
+  const ch = P.ch, c = ch.c; P.ch = null; clearGates(); avCancel(); if (rival) rival.m.root.visible = false; c.npc.m.root.visible = true; $("chHud").style.display = "none";
   if (win) { const first = !SAVE.done[c.id]; SAVE.done[c.id] = true; save(); SND.finish(); msg(first ? "CHALLENGE COMPLETE! +1 ★" : "CHALLENGE COMPLETE!", 2.4, true, true); voice(P.c, "yay"); c.beam.material.color.set("#7dffb0"); c.beam.material.opacity = 0.12; }
   else { msg(why || "CHALLENGE FAILED", 2, true); SND.crash(); }
 }
@@ -275,9 +276,9 @@ function chLanded(stat, kick) {
 function progressOn(t, x, z, hint) { const i = nearestOnTrail(t, x, z, hint), p = t.pts[i]; return { i, d: Math.hypot(p.x - x, p.z - z), p }; }
 function chStep(dt) {
   const ch = P.ch, c = ch.c, t = c.trail;
-  if (ch.count > 0) { const b = Math.ceil(ch.count); ch.count -= tdt; const n = Math.ceil(ch.count); if (n !== b && n > 0) { SND.beep(); msg(n + "", 0.9, false, true); } if (ch.count <= 0) { SND.go(); msg("GO!", 0.8, false, true); } P.vx = P.vz = 0; return; }
+  if (ch.count > 0) { const b = Math.ceil(ch.count); ch.count -= tdt; const n = Math.ceil(ch.count); if (n !== b && n > 0) { SND.beep(); msg(n + "", 0.9, false, true); } if (ch.count <= 0) { SND.go(); msg("GO!", 0.8, false, true); if (c.kind === "avalanche") setTimeout(() => { if (P.ch === ch) startAvalanche(t, ch.idx * 4, { gap: 45, ch: true }); }, 1200); } P.vx = P.vz = 0; return; }
   ch.t += dt; const pr = progressOn(t, P.x, P.z, ch.idx); ch.idx = pr.i;
-  if (pr.d > t.W + 40) { ch.off += dt; if (ch.off > 5) return endChallenge(false, "OFF COURSE!"); } else ch.off = 0;
+  if (pr.d > t.W + 60) { ch.off += dt; if (ch.off > 6) return endChallenge(false, "OFF COURSE!"); } else ch.off = 0;
   const atEnd = ch.idx >= t.pts.length - 4;
   if (c.kind === "race") {
     rivalStep(dt);
@@ -290,6 +291,7 @@ function chStep(dt) {
     ch.par = Math.round(t.len / 12.5); if (atEnd) { const tot = ch.t + ch.pen; return endChallenge(tot <= ch.par, `TOO SLOW: ${fmtT(tot)} / ${fmtT(ch.par)}`); } }
   if (c.kind === "tricks") { if (P.score - ch.score0 >= c.target) return endChallenge(true); if (atEnd) return endChallenge(false, "NOT ENOUGH POINTS"); }
   if (c.kind === "air" && (ch.t > ch.limit)) return endChallenge(false, "OUT OF TIME");
+  if (c.kind === "avalanche" && atEnd && AV.on) return avEnd(true, "SURVIVED THE SLIDE!");
 }
 function rivalStep(dt) {
   const ch = P.ch, c = ch.c, t = c.trail, r = rival; if (r.done) return;
@@ -329,7 +331,7 @@ function applyTOD() {
   renderer.toneMappingExposure = lerp(1, 1.25, night);
   return { night, dusk };
 }
-function buildBackdrop() { const th = { hor: "#d8ecff", rock: "#6f86ad", sun: [-0.42, 0.62, 0.66] }; backdrop.add(range(4700, 320, -100, 1100, 13, 0.72, th), range(4200, 260, -400, 700, 3, 0.5, th)); }
+function buildBackdrop() { const th = { hor: "#d8ecff", rock: "#6f86ad", sun: [-0.42, 0.62, 0.66] }; backdrop.add(range(5200, 340, 500, 2300, 13, 0.62, th), range(4300, 280, 150, 1500, 3, 0.42, th)); }
 function buildLamps() {
   const glow = new THREE.SpriteMaterial({ map: dotTex, color: "#ffc070", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const add = (x, z, h = 4) => { const y = Hg(x, z), post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, h).translate(0, h / 2, 0), MAT.dark); post.position.set(x, y, z); props.add(post); const s = new THREE.Sprite(glow); s.scale.set(3.5, 3.5, 1); s.position.set(x, y + h + 0.2, z); props.add(s); lamps.push(s); };

@@ -309,4 +309,6 @@ function makeChallenges() {
   add("air", "Park Run", "zoe", { title: "Land a flip off the Big One", test: (s, k) => s.flips >= 1 && k === W.bigKick });
   add("gates", "Back Road", "elise", { title: "Slalom down Back Road", gates: 14 });
   add("tricks", "Home Stretch", "mac", { title: "Score 5,000 down Home Stretch", target: 5000 });
+  add("avalanche", "The Couloir", "pip", { title: "Outrun an avalanche down The Couloir" });
+  add("avalanche", "West Bowl", "tabby", { title: "Outrun an avalanche down West Bowl" });
 }

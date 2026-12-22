@@ -1,6 +1,6 @@
 // Network-first so updates show up straight away; cache is the offline fallback.
-const CACHE = "powder-peak-v1";
-const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./js/shared.js", "./js/world.js", "./js/terrain.js", "./js/game.js", "./js/main.js", "../powder-rush/three.module.min.js"];
+const CACHE = "powder-peak-v3";
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./js/shared.js", "./js/world.js", "./js/terrain.js", "./js/game.js", "./js/main.js", "./js/avalanche.js", "../powder-rush/three.module.min.js"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));

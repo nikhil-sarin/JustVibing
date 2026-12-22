@@ -39,10 +39,31 @@ function updateCamera(rdt) {
     look.copy(pos).addScaledVector(fwd, 8 - camSide * 6); look.y = pos.y + 0.9; camera.lookAt(look); camInit = false;
     const fov = 64 + Math.min(22, sp * 0.5) + (r.boosting ? 7 : 0); camera.fov = lerp(camera.fov, fov, 1 - Math.exp(-3 * rdt)); camera.updateProjectionMatrix();
   }
-  backdrop.position.copy(camera.position); sky.position.copy(camera.position);
+  backdrop.position.set(camera.position.x, 0, camera.position.z); sky.position.copy(camera.position);
   const sc = V1.copy(pos).addScaledVector(fwd, 14); sun.target.position.copy(sc); sun.position.copy(sc).addScaledVector(SUN_DIR, 150);
 }
 
+// ---------- carve tracks in the snow behind you ----------
+function updateTrail(r) {
+  const on = !r.air && !r.grind && r.crash <= 0 && state === "play", y = hgt(r.x, r.z) + 0.04;
+  if (!trailLast || Math.hypot(r.x - trailLast[0], r.z - trailLast[1]) > 0.7) {
+    const w = 0.16 + Math.abs(r.lean) * 0.1, c = Math.cos(r.yaw), s = Math.sin(r.yaw);
+    trailPts.push(on ? [r.x + c * w, y, r.z - s * w, r.x - c * w, y, r.z + s * w] : null); if (trailPts.length > TN) trailPts.shift(); trailLast = [r.x, r.z];
+    let n = 0; for (let i = 0; i < trailPts.length; i++) { const q = trailPts[i]; if (q) tPos.set(q, i * 6); if (i && q && trailPts[i - 1]) { const a = (i - 1) * 2; tIdx.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], n); n += 6; } }
+    tGeo.attributes.position.needsUpdate = true; tGeo.index.needsUpdate = true; tGeo.setDrawRange(0, n); }
+}
+// ---------- the rear-view mirror when something's chasing you ----------
+const rearCam = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 3000);
+function renderRear() {
+  if (!AV.on || state !== "play") { $("rear").style.display = "none"; return; }
+  const el = $("rear"); el.style.display = "block"; const b = el.getBoundingClientRect(), A = AV;
+  pathPos(A.path, A.s, _av); _av.y = Hg(_av.x, _av.z) + 6;
+  const dx = _av.x - P.x, dz = _av.z - P.z, d = Math.hypot(dx, dz) || 1; rearCam.position.set(P.x - dx / d * 3, P.y + 3, P.z - dz / d * 3); rearCam.lookAt(_av.x, Math.max(_av.y, P.y + 1), _av.z);
+  rearCam.aspect = b.width / b.height; rearCam.updateProjectionMatrix();
+  const top = innerHeight - b.bottom; renderer.setScissorTest(true); renderer.setScissor(b.left, top, b.width, b.height); renderer.setViewport(b.left, top, b.width, b.height);
+  P.m.root.visible = false; renderer.render(scene, rearCam); P.m.root.visible = true;
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
+}
 // ---------- HUD ----------
 let promptFor = null;
 const clockStr = () => { const h = Math.floor(TOD), m = Math.floor((TOD - h) * 60); return `${h}:${String(m).padStart(2, "0")}`; };
@@ -65,7 +86,7 @@ function hud(dt) {
     if (c.kind === "gates") s += `${fmtT(ch.t + ch.pen)} / ${fmtT(ch.par || Math.round(c.trail.len / 12.5))} · gate ${Math.min(ch.gate + 1, c.gates)}/${c.gates}`;
     if (c.kind === "tricks") s += `${(P.score - ch.score0).toLocaleString()} / ${c.target.toLocaleString()} pts · ${Math.max(0, Math.round(c.trail.len - ch.idx * 4))} m to go`;
     if (c.kind === "air") s += `${Math.max(0, Math.ceil(ch.limit - ch.t))} s left`;
-    $("chHud").innerHTML = s; }
+    $("chHud").innerHTML = s; } $("chHud").style.display = P.ch && !AV.on ? "" : "none";
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $("msg").style.opacity = 0; }
   if (trickT > 0) { trickT -= dt; if (trickT <= 0) $("trick").style.opacity = 0; }
   drawCompass();
@@ -75,6 +96,8 @@ function drawCompass() {   // a tiny map in the corner
   x.save(); x.clearRect(0, 0, S, S); x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); x.clip();
   x.translate(S / 2, S / 2); x.rotate(camYaw); x.scale(k, k); x.translate(-P.x, -P.z);
   const ms = MAPC.width / (MAPR.x1 - MAPR.x0); x.fillStyle = "#dfe8f5"; x.fillRect(P.x - R * 1.5, P.z - R * 1.5, R * 3, R * 3); x.drawImage(MAPC, (P.x - R * 1.5 - MAPR.x0) * ms, (P.z - R * 1.5 - MAPR.z0) * ms, R * 3 * ms, R * 3 * ms, P.x - R * 1.5, P.z - R * 1.5, R * 3, R * 3);
+  for (const z of AV.zones) { x.fillStyle = "#e0193d44"; x.strokeStyle = "#e0193d"; x.lineWidth = 4; x.beginPath(); x.arc(z.x, z.z, z.r, 0, 7); x.fill(); x.stroke(); }
+  if (AV.on) { pathPos(AV.path, AV.s, _av); const p = AV.path.pts[clamp(Math.floor(AV.s / 4), 0, AV.path.pts.length - 1)]; x.strokeStyle = "#ffffff"; x.lineWidth = 14; x.beginPath(); x.moveTo(_av.x - p.dz * AV.hw, _av.z + p.dx * AV.hw); x.lineTo(_av.x + p.dz * AV.hw, _av.z - p.dx * AV.hw); x.stroke(); }
   for (const ch of W.challenges) { x.fillStyle = SAVE.done[ch.id] ? "#7dffb0" : "#ffd93d"; x.beginPath(); x.arc(ch.x, ch.z, 9, 0, 7); x.fill(); x.strokeStyle = "#000a"; x.lineWidth = 3; x.stroke(); }
   if (P.ch && P.ch.c.kind === "race" && rival) { const t = P.ch.c.trail, p = trailPoint(t, rival.s); x.fillStyle = rival.c.jacket; x.beginPath(); x.arc(p.x, p.z, 8, 0, 7); x.fill(); }
   x.restore(); x.save(); x.translate(S / 2, S / 2); x.fillStyle = "#ff3d6e"; x.strokeStyle = "#fff"; x.lineWidth = 2; x.beginPath(); const a = camYaw - P.yaw; x.rotate(a); x.moveTo(0, -9); x.lineTo(6, 7); x.lineTo(-6, 7); x.closePath(); x.fill(); x.stroke(); x.restore();
@@ -94,17 +117,18 @@ function drawMap() {
   const dot = (px, pz, r, fill, txt) => { x.fillStyle = fill; x.beginPath(); x.arc(m(px), mz(pz), r, 0, 7); x.fill(); x.strokeStyle = "#fff"; x.lineWidth = 2; x.stroke(); if (txt) { x.fillStyle = "#000"; x.font = `bold ${r * 1.3}px system-ui`; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(txt, m(px), mz(pz) + 1); } };
   const sc = c.height / 900;
   for (const s of W.stations) { const known = SAVE.st.includes(s.lift.id + ":" + s.end); dot(s.x, s.z, 11 * sc, known ? s.lift.col : "#888c", known ? "" : "?"); if (known) mapSpots.push({ x: m(s.x) / c.width, y: mz(s.z) / c.height, s }); }
+  for (const z of AV.zones) dot(z.x, z.z, 9 * sc, "#e0193d", "!");
   for (const ch of W.challenges) dot(ch.x, ch.z, 9 * sc, SAVE.done[ch.id] ? "#7dffb0" : "#ffd93d", "★");
   for (const f of W.flakes) if (f.got) dot(f.x, f.z, 4 * sc, "#48dbfb");
   x.save(); x.translate(m(P.x), mz(P.z)); x.rotate(-P.yaw); x.fillStyle = "#ff3d6e"; x.strokeStyle = "#fff"; x.lineWidth = 3; x.beginPath(); x.moveTo(0, -16 * sc); x.lineTo(11 * sc, 12 * sc); x.lineTo(-11 * sc, 12 * sc); x.closePath(); x.fill(); x.stroke(); x.restore();
-  $("mapInfo").innerHTML = `<b>TRAIL MAP</b><br>★ ${Object.keys(SAVE.done).length}/${W.challenges.length} challenges<br>❄ ${SAVE.flakes.length}/${W.flakes.length} snowflakes<br>🚡 ${SAVE.st.length}/${W.stations.length} lift stations<br><br><small>Tap a coloured lift station to travel there. Grey ones are still to be found. Gold stars are riders with challenges.</small><br><br>`;
+  $("mapInfo").innerHTML = `<b>TRAIL MAP</b><br>★ ${Object.keys(SAVE.done).length}/${W.challenges.length} challenges<br>❄ ${SAVE.flakes.length}/${W.flakes.length} snowflakes<br>🚡 ${SAVE.st.length}/${W.stations.length} lift stations<br><br><small>Tap a coloured lift station to travel there. Grey ones are still to be found. Gold stars are riders with challenges. Red ! marks avalanche terrain.</small><br><br>`;
 }
 $("mapC").addEventListener("pointerdown", e => { const b = e.target.getBoundingClientRect(), u = (e.clientX - b.left) / b.width, v = (e.clientY - b.top) / b.height;
   let best = null, bd = 0.05; for (const sp of mapSpots) { const d = Math.hypot(sp.x - u, sp.y - v); if (d < bd) { bd = d; best = sp; } }
   if (best) { closeMap(); travel(best.s); } });
 function travel(s) {
   const l = s.lift, out = s.end === "a" ? -1 : 1, x = s.x + l.dx * out * (s.end === "a" ? 12 : 14) - l.dz * (s.end === "a" ? 8 : 0), z = s.z + l.dz * out * (s.end === "a" ? 12 : 14) + l.dx * (s.end === "a" ? 8 : 0);
-  if (P.ch) endChallenge(false, "CHALLENGE ABANDONED");
+  if (P.ch) endChallenge(false, "CHALLENGE ABANDONED"); avCancel();
   Object.assign(P, { x, z, y: hgt(x, z), vx: 0, vz: 0, vy: 0, air: false, grind: null, crash: 0, inv: 1, yaw: s.end === "a" ? yawOf(l.dx, l.dz) : fallYaw(x, z) }); P.hist.length = 0;
   camInit = true; updateChunks(P.x, P.z, 0, true); msg(s.name, 1.4, true, true);
 }
@@ -119,11 +143,11 @@ function update(rdt) {
   if (keys.act && !actHeld) doAct(); actHeld = keys.act;
   if (state === "play") {
     const h = dt / 2; for (let i = 0; i < 2; i++) step(P, P.ch && P.ch.count > 0 ? { steer: 0, vert: 0, jump: false, boost: false, grab: false } : inp, h);
-    worldChecks(); if (P.ch) chStep(dt);
+    worldChecks(); if (P.ch) chStep(dt); avTrigger();
     if (P.comboT > 0 && !P.air && !P.grind && !P.press) P.comboT -= dt;
     if (P.tricky > 0) { P.tricky -= dt; if (P.tricky <= 0) { P.tricky = 0; P.boost = 0.3; } }
   } else if (state === "lift") liftStep(rdt);
-  placeRider(P, dt); updateCamera(rdt); updateParticles(dt); updateFlakes(dt); updateChairs(dt);
+  if (state === "play") avStep(dt); placeRider(P, dt); updateTrail(P); updateCamera(rdt); updateParticles(dt); updateFlakes(dt); updateChairs(dt);
   updateChunks(P.x, P.z);
   for (const f of W.flakes) if (!f.got && Math.abs(f.x - P.x) < 200 && Math.abs(f.z - P.z) < 200) { f.mesh.position.y = f.y + Math.sin(clock * 2.5 + f.id) * 0.25; f.mesh.material.rotation = clock; }
   for (const n of npcs) { const d = Math.hypot(n.m.root.position.x - P.x, n.m.root.position.z - P.z), vis = d < 220 && !(P.ch && P.ch.c.npc === n); n.m.root.visible = vis; n.m.sh.visible = vis;
@@ -169,12 +193,12 @@ function renderMenu() {
   opt("qualBtns", "qual", [["fast", "Graphics: Fast"], ["high", "Graphics: Sharp"]]); opt("soundBtns", "sound", [[true, "Sound on"], [false, "Sound off"]]); opt("musicBtns", "music", [[true, "Music on"], [false, "Music off"]]);
   opt("todBtns", "tod", [["cycle", "🕓 Day/night cycle"], ["day", "☀️ Always day"], ["dusk", "🌇 Sunset"], ["night", "🌙 Night"]]);
   const done = Object.keys(SAVE.done).length;
-  $("progTxt").innerHTML = `★ ${done}/${W.challenges.length} challenges · ❄ ${SAVE.flakes.length}/${W.flakes.length} snowflakes · 🚡 ${SAVE.st.length}/${W.stations.length} lift stations found${SAVE.best ? ` · best session ${SAVE.best.toLocaleString()} pts` : ""}`;
+  $("progTxt").innerHTML = `★ ${done}/${W.challenges.length} challenges · ❄ ${SAVE.flakes.length}/${W.flakes.length} snowflakes· 🚡 ${SAVE.st.length}/${W.stations.length} lift stations found${SAVE.avEsc ? ` · ⚠ ${SAVE.avEsc} avalanches escaped` : ""}${SAVE.best ? ` · best session ${SAVE.best.toLocaleString()} pts` : ""}`;
   $("startBtn").textContent = SAVE.pos ? "KEEP RIDING" : "DROP IN";
   $("helpTxt").innerHTML = (isTouch
     ? "<b>Left side</b>: drag to steer (you tuck for speed automatically), pull down to brake. Push up on the flats to skate. <b>JUMP</b>: hold to crouch, release to pop. In the air drag left/right to <b>spin</b> and up/down to <b>flip</b>; hold <b>GRAB</b> and let go before you land. "
     : "<b>← →</b> steer · <b>↑</b> tuck (skate on the flats) · <b>↓</b> brake · <b>Space</b> hold to crouch, release to pop · <b>Shift</b> boost · <b>F</b> ride a lift or talk · <b>M</b> map. In the air: <b>← →</b> spin, <b>↑ ↓</b> flip, hold <b>E</b> to grab and let go before you land. ")
-    + "The whole mountain is yours. Ride the <b>chairlifts</b> to reach new runs; find each lift station to unlock fast travel from the map. Riders waiting at the top of runs (look for the gold beams of light) set <b>challenges</b>: races, slaloms, trick contests and dares. Forty golden <b>snowflakes</b> are hidden in forests, the backcountry, off big jumps and beside the trails; every four earn a star. Stars unlock boards. The <b>Park</b> has a jump line, a rail garden, a halfpipe and the Big One.";
+    + "The whole mountain is yours. Ride the <b>chairlifts</b> to reach new runs; find each lift station to unlock fast travel from the map. Riders waiting at the top of runs (look for the gold beams of light) set <b>challenges</b>: races, slaloms, trick contests and dares. Forty golden <b>snowflakes</b> are hidden in forests, the backcountry, off big jumps and beside the trails; every four earn a star. Stars unlock boards. Red-signed <b>avalanche terrain</b> up high will let go behind you: tuck and outrun it, or cut hard out the side of the slide. The <b>Park</b> has a jump line, a rail garden, a halfpipe and the Big One.";
 }
 function applyQuality() { const hi = SET.qual === "high", st = hi ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; if (renderer.shadowMap.type !== st) { renderer.shadowMap.type = st; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
   renderer.setPixelRatio(hi ? Math.min(2, devicePixelRatio || 1) : Math.min(1.25, devicePixelRatio || 1)); sun.shadow.mapSize.set(hi ? 2048 : 1024, hi ? 2048 : 1024); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
@@ -191,15 +215,15 @@ $("pauseBtn").addEventListener("pointerdown", e => { e.preventDefault(); if (sta
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (state === "menu") { clock += dt; const a = clock * 0.05, R = 60; camera.position.set(P.x + Math.sin(a) * R, P.y + 22, P.z + Math.cos(a) * R); camera.lookAt(P.x, P.y + 2, P.z); placeRider(P, dt); updateChairs(dt); updateChunks(P.x, P.z); backdrop.position.copy(camera.position); sky.position.copy(camera.position); applyTOD(); }
+  if (state === "menu") { clock += dt; const a = clock * 0.05, R = 60; camera.position.set(P.x + Math.sin(a) * R, P.y + 22, P.z + Math.cos(a) * R); camera.lookAt(P.x, P.y + 2, P.z); placeRider(P, dt); updateChairs(dt); updateChunks(P.x, P.z); backdrop.position.set(camera.position.x, 0, camera.position.z); sky.position.copy(camera.position); applyTOD(); }
   else if (state === "play" || state === "lift") update(dt);
   musicTick(); sky.material.uniforms.time.value += dt;
-  renderer.render(scene, camera); requestAnimationFrame(frame);
+  renderer.render(scene, camera); renderRear(); requestAnimationFrame(frame);
 }
 async function boot() {
   resize(); applyQuality();
   await genWorld((f, label) => { $("loadBar").style.width = (f * 100) + "%"; $("loadTxt").textContent = label + "…"; });
-  buildProps(); buildMap(); buildBackdrop(); buildLamps(); makeNPCs();
+  findAvalancheZones(); buildProps(); buildMap(); buildBackdrop(); buildLamps(); buildAvalancheSigns(); makeNPCs();
   for (const f of W.flakes) if (SAVE.flakes.includes(f.id)) { f.got = true; f.mesh.visible = false; }
   for (const c of W.challenges) if (SAVE.done[c.id]) { c.beam.material.color.set("#7dffb0"); c.beam.material.opacity = 0.12; }
   makeIcons(); P = newRider(CHAR(), false); P.boardId = myBoard(); resetStats(P); spawnAtStart(false);
@@ -210,4 +234,4 @@ async function boot() {
 }
 boot();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
-window.__scene = scene; window.__pp = { get state() { return state; }, get P() { return P; }, W, keys, hgt, Hg, update, play, travel, boardLift, startChallenge, SAVE, SET, camera, get TOD() { return TOD; }, set TOD(v) { TOD = v; }, updateChunks, openMap, setState: s => { state = s; } };
+window.__scene = scene; window.__pp = { AV, startAvalanche, fallPath, get state() { return state; }, get P() { return P; }, W, keys, hgt, Hg, update, play, travel, boardLift, startChallenge, SAVE, SET, camera, get TOD() { return TOD; }, set TOD(v) { TOD = v; }, updateChunks, openMap, setState: s => { state = s; } };

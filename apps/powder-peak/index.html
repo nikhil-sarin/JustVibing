@@ -101,6 +101,13 @@
   #skip { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 6; font: inherit; font-weight: 900; color: #fff; background: #0a1a40aa; border: 2px solid #fff; border-radius: 22px; padding: 10px 18px; }
   #chHud { position: fixed; bottom: max(72px, calc(env(safe-area-inset-bottom) + 66px)); left: 50%; transform: translateX(-50%); text-align: center; font-size: 16px; background: #0a1a4088; padding: 6px 14px; border-radius: 12px; font-style: normal; }
   #chHud b { color: var(--gold); }
+  #avBar { top: max(124px, calc(env(safe-area-inset-top) + 118px)); left: 50%; transform: translateX(-50%); text-align: center; font-size: 18px; color: #fff; background: #b3122ecc; padding: 6px 16px 8px; border-radius: 12px; white-space: nowrap; animation: avp .5s ease-in-out infinite alternate; }
+  #avBar b { color: var(--gold); } #avBar i { display: block; height: 6px; background: #0006; margin-top: 4px; border-radius: 3px; overflow: hidden; } #avBar i b { display: block; height: 100%; background: linear-gradient(90deg, #ff3d6e, #ffd93d, #7dffb0); }
+  @keyframes avp { to { background: #e0193dcc; } }
+  #rear { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(112px, calc(env(safe-area-inset-top) + 104px)); width: min(30vw, 260px); aspect-ratio: 16 / 9; border: 3px solid #e0193d; border-radius: 10px; pointer-events: none; display: none; box-shadow: 0 0 18px #e0193d88; }
+  #rear span { position: absolute; left: 6px; top: 4px; font: italic 900 12px system-ui; letter-spacing: 2px; color: #fff; text-shadow: 0 1px 2px #000; }
+  #whiteout { position: fixed; inset: 0; pointer-events: none; background: #f4f8ff; opacity: 0; transition: opacity .6s; z-index: 4; }
+  @media (max-height: 520px) { #avBar { top: 98px; font-size: 15px; } #rear { top: 92px; width: 26vw; } }
   #loading { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(#1d5fd0, #0a1a40); }
   #loading h1 { font-size: 44px; font-style: italic; font-weight: 900; margin: 0 0 16px; } #loading h1 span { color: var(--gold); }
   #loadOut { width: min(70vw, 360px); height: 10px; border: 2px solid #fff; border-radius: 6px; overflow: hidden; } #loadBar { height: 100%; width: 0; background: var(--gold); transition: width .2s; }
@@ -127,7 +134,7 @@
 <div id="trick"></div>
 <div id="msg"></div>
 <button id="pauseBtn">II</button><button id="mapBtn">🗺</button>
-<button id="act" style="display:none"></button><button id="skip" style="display:none">SKIP ▶▶</button>
+<div id="avBar" class="hud" style="display:none"></div><div id="whiteout"></div><div id="rear"><span>BEHIND YOU</span></div><button id="act" style="display:none"></button><button id="skip" style="display:none">SKIP ▶▶</button>
 
 <div id="pad">
   <div id="stickZone"></div><div id="stickBase"><div id="stickKnob"></div></div>
@@ -166,8 +173,8 @@
 <script type="module">
 import * as THREE from "../powder-rush/three.module.min.js";
 window.THREE = THREE;
-const v = "1";
-for (const f of ["shared", "world", "terrain", "game", "main"]) {
+const v = "3";
+for (const f of ["shared", "world", "terrain", "game", "avalanche", "main"]) {
   await new Promise((ok, bad) => { const s = document.createElement("script"); s.src = `js/${f}.js?v=${v}`; s.onload = ok; s.onerror = () => bad(new Error("failed to load " + f)); document.body.append(s); });
 }
 </script>

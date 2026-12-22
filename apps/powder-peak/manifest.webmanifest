@@ -1,0 +1,11 @@
+{
+  "name": "Powder Peak",
+  "short_name": "Powder Peak",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0a1a40",
+  "theme_color": "#2f7fe0",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

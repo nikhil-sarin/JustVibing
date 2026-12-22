@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1d5fd0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Powder Peak</title>
+<style>
+  :root { --gold: #ffd93d; --pink: #ff3d6e; --teal: #17c3b2; --sky: #1d5fd0; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1a40; color: #fff;
+    font: 15px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
+  #fx { pointer-events: none; }
+  #vig { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, #0a2a7a99 100%); transition: opacity .25s; }
+  #vig.tricky { background: radial-gradient(ellipse at center, transparent 55%, #ff3d6e88 100%); }
+  .hud { position: fixed; pointer-events: none; font-weight: 900; font-style: italic; text-shadow: 0 2px 0 #0009, 0 0 12px #0006; letter-spacing: .5px; }
+  #hudL { top: max(8px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); }
+  #hudR { top: max(8px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); text-align: right; }
+  #pos { font-size: 46px; line-height: 1; } #pos small { font-size: 18px; opacity: .85; }
+  #time { font-size: 18px; margin-top: 2px; }
+  #spd { font-size: 40px; line-height: 1; } #spd small { font-size: 14px; }
+  #score { font-size: 20px; color: var(--gold); margin-top: 2px; }
+  #prog { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) skewX(-12deg); width: min(40vw, 360px); height: 8px; background: #0a1a4088; border-radius: 3px; pointer-events: none; }
+  #prog i { position: absolute; top: -8px; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; border: 2px solid #fff; transform: skewX(12deg); background: #0a1a40 center / cover no-repeat; box-shadow: 0 1px 3px #0008; }
+  #prog .fin { position: absolute; right: -8px; top: -9px; font-size: 18px; }
+  #boostWrap { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%) skewX(-14deg); width: min(46vw, 400px); pointer-events: none; text-align: center; }
+  #boostLbl { font-weight: 900; font-style: italic; font-size: 14px; letter-spacing: 4px; text-shadow: 0 2px 0 #0009; }
+  #boostBar { height: 16px; background: #0a1a4099; overflow: hidden; border: 2px solid #ffffffcc; }
+  #boostFill { height: 100%; width: 0; background: linear-gradient(90deg, #17c3b2, #48dbfb, #ffd93d); }
+  #boostWrap.tricky #boostFill { background: linear-gradient(90deg, #ff3d6e, #ffd93d, #7dffb0, #48dbfb, #d36bff, #ff3d6e); background-size: 200% 100%; animation: rain 0.6s linear infinite; }
+  #boostWrap.tricky #boostLbl { color: var(--gold); }
+  @keyframes rain { to { background-position: -200% 0; } }
+  #trick { position: fixed; left: 50%; top: 17%; transform: translateX(-50%); text-align: center; pointer-events: none; font-weight: 900; font-style: italic; text-shadow: 0 3px 0 #000a, 0 0 18px #0007; white-space: nowrap; }
+  #trick .n { font-size: 34px; color: #fff; letter-spacing: 1px; } #trick .p { font-size: 26px; color: var(--gold); } #trick .c { font-size: 18px; color: #7dffb0; }
+  #trick.pop .n, #trick.pop .p { animation: pop .35s cubic-bezier(.2,1.8,.4,1); }
+  @keyframes pop { from { transform: scale(1.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  #msg { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%) skewX(-10deg); font-size: 80px; font-weight: 900; font-style: italic; pointer-events: none; text-shadow: 0 5px 0 #000a, 0 0 24px #0008; white-space: nowrap; letter-spacing: 2px; }
+  #msg.small { font-size: 44px; } #msg.gold { color: var(--gold); } #msg.pop { animation: pop .4s cubic-bezier(.2,1.8,.4,1); }
+  #pauseBtn { position: fixed; top: max(86px, calc(env(safe-area-inset-top) + 76px)); right: max(12px, env(safe-area-inset-right)); width: 40px; height: 40px; border-radius: 12px; border: 2px solid #ffffffaa; background: #0a1a4055; color: #fff; font-size: 18px; font-weight: 900; }
+  #pad { display: none; } body.touch #pad.on { display: block; }
+  #stickZone { position: fixed; left: 0; bottom: 0; width: 45%; height: 72%; }
+  #stickBase { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 3px solid #ffffff88; background: #0a1a4033; display: none; pointer-events: none; }
+  #stickKnob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: #ffffffcc; }
+  #stickHint { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); color: #fffc; font-weight: 800; font-size: 13px; text-shadow: 0 1px 0 #0008; pointer-events: none; }
+  .tb { position: fixed; border-radius: 50%; border: 3px solid #ffffffbb; background: #0a1a4055; color: #fff; font-weight: 900; font-style: italic; font-size: 14px; letter-spacing: 1px; display: flex; align-items: center; justify-content: center; }
+  .tb.down { background: #ffffff66; }
+  #bJump { right: max(22px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); width: 96px; height: 96px; font-size: 17px; }
+  #bBoost { right: max(130px, calc(env(safe-area-inset-right) + 128px)); bottom: max(24px, env(safe-area-inset-bottom)); width: 74px; height: 74px; border-color: #48dbfb; }
+  #bGrab { right: max(40px, calc(env(safe-area-inset-right) + 38px)); bottom: max(132px, calc(env(safe-area-inset-bottom) + 130px)); width: 74px; height: 74px; border-color: var(--gold); }
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: linear-gradient(#0a1a40bb, #0a1a40ee); z-index: 10; padding: 12px; }
+  .overlay.show { display: flex; }
+  .card { width: min(580px, 100%); max-height: 100%; overflow: auto; background: #10224d; border: 2px solid #3a63a8; border-radius: 18px; padding: 18px 20px; box-shadow: 0 10px 40px #0008; }
+  .card h1 { margin: 0 0 4px; font-size: 38px; font-style: italic; font-weight: 900; letter-spacing: 1px; }
+  .card h1 span { color: var(--gold); }
+  .card h3 { margin: 14px 0 6px; font-size: 13px; letter-spacing: 2px; color: #9fc3ff; text-transform: uppercase; }
+  .sub { color: #b9cdf0; margin: 0; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button.b { font: inherit; font-weight: 800; color: #fff; background: #1d3a6e; border: 2px solid #3a63a8; border-radius: 12px; padding: 8px 14px; min-height: 44px; cursor: pointer; }
+  button.b.on { background: var(--sky); border-color: #9fd0ff; }
+  button.b:disabled { opacity: .5; cursor: default; }
+  #letters { position: fixed; top: max(30px, calc(env(safe-area-inset-top) + 24px)); left: 50%; transform: translateX(-50%) skewX(-10deg); display: flex; gap: 3px; pointer-events: none; font-weight: 900; font-size: 17px; }
+  #letters span { width: 18px; text-align: center; color: #ffffff4d; text-shadow: 0 2px 0 #0008; }
+  #letters span.got { color: var(--gold); text-shadow: 0 2px 0 #0008, 0 0 8px #ff3d6e; }
+  #combo { margin-top: 6px; font-size: 18px; color: #7dffb0; opacity: 0; transition: opacity .2s; }
+  #combo i { display: block; height: 5px; width: 110px; background: #ffffff33; margin-top: 3px; } #combo i b { display: block; height: 100%; background: #7dffb0; width: 0; }
+  #bal { position: fixed; left: 50%; bottom: 24%; width: 200px; height: 14px; margin-left: -100px; border: 2px solid #fffc; border-radius: 8px; background: linear-gradient(90deg, #ff3d6e99, #7dffb099 30%, #7dffb099 70%, #ff3d6e99); pointer-events: none; display: none; }
+  #bal i { position: absolute; top: -6px; left: 50%; width: 6px; height: 22px; margin-left: -3px; background: #fff; border-radius: 3px; box-shadow: 0 0 6px #000a; }
+  #bal::after { content: "BALANCE"; position: absolute; left: 0; right: 0; top: 16px; text-align: center; font: italic 900 11px system-ui; letter-spacing: 3px; text-shadow: 0 1px 0 #000a; }
+  #boards { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+  #boards button { padding: 6px 4px; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  #boards img { width: 76px; height: 19px; border-radius: 10px; box-shadow: 0 1px 3px #0008; }
+  #chal { font-size: 13px; color: #cfe0ff; margin-top: 8px; line-height: 1.5; } #chal .ok { color: #7dffb0; } #chal .muted { color: #9fb4da; }
+  #tracks .wide { grid-column: 1 / -1; }
+  #resNew { margin: 6px 0; color: #7dffb0; font-weight: 800; text-align: center; line-height: 1.5; }
+  button.go { width: 100%; margin-top: 14px; min-height: 54px; font-size: 22px; font-style: italic; font-weight: 900; background: var(--pink); border-color: #ffb3c0; letter-spacing: 3px; }
+  #tracks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  #chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+  #chars button { padding: 6px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; }
+  #chars img { width: 50px; height: 50px; border-radius: 50%; border: 2px solid #ffffff55; }
+  #chars button.on img { border-color: var(--gold); }
+  #chars small { color: #b9cdf0; font-weight: 600; font-size: 10px; white-space: nowrap; }
+  .resIcon { width: 64px; height: 64px; border-radius: 50%; vertical-align: middle; border: 3px solid var(--gold); margin-right: 6px; }
+  #tracks button { text-align: left; min-height: 76px; } #tracks small { display: block; font-weight: 600; color: #b9cdf0; font-size: 12px; margin-top: 2px; }
+  #tracks .medal { float: right; font-size: 18px; }
+  .help { color: #cfe0ff; font-size: 13px; line-height: 1.45; } .help b { color: #fff; }
+  .stat { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid #ffffff1a; } .stat b { color: var(--gold); text-align: right; }
+  .big { font-size: 58px; font-weight: 900; font-style: italic; text-align: center; line-height: 1.1; }
+  @media (max-height: 520px) { #chars img { width: 44px; height: 44px; } .card { padding: 12px 16px; } .card h1 { font-size: 28px; } .card h3 { margin: 8px 0 4px; } #tracks button { min-height: 58px; } button.go { min-height: 46px; margin-top: 10px; } .big { font-size: 40px; } #msg { font-size: 60px; } #msg.small { font-size: 36px; } #trick .n { font-size: 26px; } #pos { font-size: 36px; } #spd { font-size: 32px; } }
+</style>
+<style>
+  #where { font-size: 18px; } #where small { font-size: 13px; opacity: .85; }
+  #stars { font-size: 15px; margin-top: 3px; color: #cfe8ff; }
+  #mini { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 50%; margin-left: -55px; width: 110px; height: 110px; pointer-events: none; opacity: .92; }
+  #mapBtn { position: fixed; top: max(86px, calc(env(safe-area-inset-top) + 76px)); right: max(60px, calc(env(safe-area-inset-right) + 48px)); width: 40px; height: 40px; border-radius: 12px; border: 2px solid #ffffffaa; background: #0a1a4066; color: #fff; font-size: 20px; z-index: 5; }
+  #act { position: fixed; left: 50%; bottom: max(64px, calc(env(safe-area-inset-bottom) + 58px)); transform: translateX(-50%); z-index: 6; font: inherit; font-weight: 900; font-style: italic; font-size: 17px; color: #10224d; background: var(--gold); border: 3px solid #fff; border-radius: 26px; padding: 10px 20px; box-shadow: 0 4px 16px #0008; max-width: 70vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: bob 1.2s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateX(-50%) translateY(-4px); } }
+  #skip { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 6; font: inherit; font-weight: 900; color: #fff; background: #0a1a40aa; border: 2px solid #fff; border-radius: 22px; padding: 10px 18px; }
+  #chHud { position: fixed; bottom: max(72px, calc(env(safe-area-inset-bottom) + 66px)); left: 50%; transform: translateX(-50%); text-align: center; font-size: 16px; background: #0a1a4088; padding: 6px 14px; border-radius: 12px; font-style: normal; }
+  #chHud b { color: var(--gold); }
+  #loading { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(#1d5fd0, #0a1a40); }
+  #loading h1 { font-size: 44px; font-style: italic; font-weight: 900; margin: 0 0 16px; } #loading h1 span { color: var(--gold); }
+  #loadOut { width: min(70vw, 360px); height: 10px; border: 2px solid #fff; border-radius: 6px; overflow: hidden; } #loadBar { height: 100%; width: 0; background: var(--gold); transition: width .2s; }
+  #loadTxt { margin-top: 10px; color: #cfe0ff; }
+  #map .card { width: auto; max-width: 100%; text-align: center; padding: 10px; display: flex; gap: 12px; align-items: center; } #mapSide { width: 200px; } @media (orientation: portrait) { #map .card { flex-direction: column; } #mapSide { width: auto; } } #mapC { position: static; inset: auto; border-radius: 10px; display: block; margin: 0 auto; touch-action: none; }
+  #mapInfo { font-size: 13px; color: #cfe0ff; margin: 6px 0; }
+  #talk .card { text-align: left; } #talkIcon { width: 72px; height: 72px; border-radius: 50%; border: 3px solid var(--gold); float: left; margin: 0 12px 6px 0; }
+  #talkTitle { font-size: 20px; font-weight: 900; font-style: italic; color: var(--gold); } #talkTxt { clear: both; color: #dfe9ff; line-height: 1.5; padding-top: 6px; }
+  #progTxt { color: #cfe0ff; font-size: 13px; line-height: 1.5; }
+  @media (max-height: 520px) { #mini { width: 84px; height: 84px; margin-left: -42px; } #chHud { font-size: 13px; } #act { font-size: 15px; bottom: 52px; } }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<canvas id="fx"></canvas>
+<div id="vig"></div>
+
+<div id="hudL" class="hud"><div id="where"></div><div id="stars"></div><div id="combo"><span>x1</span> COMBO<i><b></b></i></div></div>
+<div id="hudR" class="hud"><div id="spd">0<small> km/h</small></div><div id="score">0 pts</div></div>
+<canvas id="mini" width="220" height="220"></canvas>
+<div id="chHud" class="hud" style="display:none"></div>
+<div id="bal"><i></i></div>
+<div id="boostWrap"><div id="boostLbl">BOOST</div><div id="boostBar"><div id="boostFill"></div></div></div>
+<div id="trick"></div>
+<div id="msg"></div>
+<button id="pauseBtn">II</button><button id="mapBtn">🗺</button>
+<button id="act" style="display:none"></button><button id="skip" style="display:none">SKIP ▶▶</button>
+
+<div id="pad">
+  <div id="stickZone"></div><div id="stickBase"><div id="stickKnob"></div></div>
+  <div id="stickHint">Drag here: steer · down to brake · up to skate<br>In the air: spin and flip</div>
+  <div class="tb" id="bBoost">BOOST</div><div class="tb" id="bGrab">GRAB</div><div class="tb" id="bJump">JUMP</div>
+</div>
+
+<div id="loading"><h1>POWDER <span>PEAK</span></h1><div id="loadOut"><div id="loadBar"></div></div><div id="loadTxt">Loading…</div></div>
+
+<div id="menu" class="overlay"><div class="card">
+  <a href="../../" style="color:#9fc3ff;text-decoration:none;font-size:13px">← All apps</a>
+  <h1>POWDER <span>PEAK</span></h1>
+  <p class="sub">One huge mountain, all yours. Ride the chairlifts, explore the trails, forests and backcountry, hit the park, find the hidden snowflakes, and take on the riders waiting at the top of every run. Day turns to night as you ride.</p>
+  <div id="progTxt" style="margin-top:8px"></div>
+  <button class="b go" id="startBtn">DROP IN</button>
+  <h3>Choose your rider</h3><div id="chars"></div>
+  <h3>Board <span id="starTot"></span></h3><div id="boards"></div>
+  <h3>Settings</h3>
+  <div class="row" id="todBtns"></div>
+  <div class="row" id="qualBtns" style="margin-top:6px"></div><div class="row" id="soundBtns" style="margin-top:6px"></div><div class="row" id="musicBtns" style="margin-top:6px"></div>
+  <h3>How to play</h3><div class="help" id="helpTxt"></div>
+  <button class="b" id="resetBtn" style="margin-top:12px">Reset progress</button>
+</div></div>
+
+<div id="pause" class="overlay"><div class="card"><h1>PAUSED</h1>
+  <button class="b go" id="resumeBtn">RESUME</button>
+  <button class="b" id="homeBtn" style="margin-top:8px;width:100%">Back to the village</button>
+  <button class="b" id="quitBtn" style="margin-top:8px;width:100%">Menu</button></div></div>
+
+<div id="talk" class="overlay"><div class="card">
+  <img id="talkIcon" alt=""><div id="talkName" style="font-weight:800;color:#9fc3ff"></div><div id="talkTitle"></div><div id="talkTxt"></div>
+  <button class="b go" id="talkGo">LET'S GO</button><button class="b" id="talkNo" style="margin-top:8px;width:100%">Not now</button></div></div>
+
+<div id="map" class="overlay"><div class="card"><canvas id="mapC"></canvas><div id="mapSide"><div id="mapInfo"></div><button class="b" id="mapClose" style="width:100%">Close map</button></div></div></div>
+
+<script type="module">
+import * as THREE from "../powder-rush/three.module.min.js";
+window.THREE = THREE;
+const v = "1";
+for (const f of ["shared", "world", "terrain", "game", "main"]) {
+  await new Promise((ok, bad) => { const s = document.createElement("script"); s.src = `js/${f}.js?v=${v}`; s.onload = ok; s.onerror = () => bad(new Error("failed to load " + f)); document.body.append(s); });
+}
+</script>
+</body>
+</html>

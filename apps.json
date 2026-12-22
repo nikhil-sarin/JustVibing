@@ -47,5 +47,12 @@
     "description": "SSX-style 3D snowboard racing as a tabby cat, panda, penguin or human. Procedurally generated mountains built from halfpipes, ice caves, forks, tree glades, chutes, gaps and cliffs, plus an Endless mode that never stops. Race or Showoff, 24 challenge stars, unlockable boards, hidden T-R-I-C-K-Y letters and UBER tricks. Best in landscape.",
     "category": "Games",
     "path": "apps/powder-rush/"
+  },
+  {
+    "id": "powder-peak",
+    "name": "Powder Peak",
+    "description": "Open-mountain snowboarding: one big explorable peak with chairlifts, ten trails, a terrain park with a halfpipe, hidden snowflakes, rider challenges (races, slaloms, trick contests) and a day/night cycle. Progress saves.",
+    "category": "Games",
+    "path": "apps/powder-peak/"
   }
 ]

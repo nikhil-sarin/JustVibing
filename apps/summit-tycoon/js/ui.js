@@ -104,6 +104,7 @@ addEventListener("keydown", e => {
 });
 
 // ---------- previews ----------
+const hrsStr = h => h <= 0 ? "done" : h < 1 ? Math.max(5, Math.round(h * 60 / 5) * 5) + " min" : (Math.round(h * 2) / 2) + " h";
 function previewCard(title, rows, err, cost, onBuild) {
   if (G.sandbox) cost = 0; const p = $("prev"), afford = G.sandbox || G.cash - cost >= -4e6;
   p.innerHTML = `<h3>${title}<button class="x" data-a="cancel">✕</button></h3>` + rows.map(([a, b]) => `<div class="row"><span>${a}</span><span>${b}</span></div>`).join("") +
@@ -116,17 +117,17 @@ function previewCard(title, rows, err, cost, onBuild) {
 function showTrailPreview() {
   const s = trailStats(tool.pts); tool.pending = s; const D = DIFF[s.diff] || DIFF[0];
   previewCard("⛷️ New trail", [["Difficulty", s.err ? "–" : `<span class="tag" style="background:${D.c}">${D.sym} ${D.n}</span>`], ["Length", fmtM(s.len)], ["Vertical drop", Math.round(s.drop || 0) + " m"],
-    ["Steepest pitch", Math.round((s.maxG || 0) * 100) + "%"], ["Average pitch", Math.round((s.avgG || 0) * 100) + "%"], ["Tree clearing", Math.round(s.trees || 0) > 20 ? fmtM(s.trees) : "none"], ["Build time", Math.ceil(2 + s.len / 500) + " days"]],
-    s.err, s.cost || 0, () => { const t = addTrail(tool.pts); tool.pts = null; tool.pending = null; if (t) { toast("⛷️ " + t.name + " under construction (" + t.build + " days)"); select(t); } });
+    ["Steepest pitch", Math.round((s.maxG || 0) * 100) + "%"], ["Average pitch", Math.round((s.avgG || 0) * 100) + "%"], ["Tree clearing", Math.round(s.trees || 0) > 20 ? fmtM(s.trees) : "none"], ["Build time", hrsStr(buildHrs(s.len))]],
+    s.err, s.cost || 0, () => { const t = addTrail(tool.pts); tool.pts = null; tool.pending = null; if (t) { toast("⛷️ " + t.name + " under construction (" + hrsStr(t.build) + ")"); select(t); } });
 }
 function showLiftPreview() {
   const T = LT[tool.type], s = liftStats(tool.type, tool.a, tool.b); tool.pending = s;
-  previewCard(T.icon + " " + T.name, [["Length", fmtM(s.len)], ["Vertical rise", Math.round(s.rise) + " m"], ["Capacity", T.cap.toLocaleString() + " / hour"], ["Ride time", (s.ride / 60).toFixed(1) + " min"], ["Running cost", fmt$(T.up) + "/day + power"], ["Build time", T.days + " days"]],
-    s.err, s.cost, () => { const L = addLift(tool.type, tool.a, tool.b); tool.a = tool.b = null; tool.pending = null; if (L) { toast(T.icon + " " + L.name + " under construction (" + L.build + " days)"); select(L); } });
+  previewCard(T.icon + " " + T.name, [["Length", fmtM(s.len)], ["Vertical rise", Math.round(s.rise) + " m"], ["Capacity", T.cap.toLocaleString() + " / hour"], ["Ride time", (s.ride / 60).toFixed(1) + " min"], ["Running cost", fmt$(T.up) + "/day + power"], ["Build time", hrsStr(T.hrs)]],
+    s.err, s.cost, () => { const L = addLift(tool.type, tool.a, tool.b); tool.a = tool.b = null; tool.pending = null; if (L) { toast(T.icon + " " + L.name + " under construction (" + hrsStr(L.build) + ")"); select(L); } });
 }
 function showBldPreview() {
   const B = BT[tool.type], err = bldOK(tool.type, tool.pos.x, tool.pos.y); tool.pending = { err };
-  previewCard(B.icon + " " + B.name, [["Cost", fmt$(B.cost)], ["Upkeep", fmt$(B.up) + "/day"], ["Build time", B.days + " days"], ["", `<span class="muted" style="font-weight:400">${B.info}</span>`]],
+  previewCard(B.icon + " " + B.name, [["Cost", fmt$(B.cost)], ["Upkeep", fmt$(B.up) + "/day"], ["Build time", hrsStr(B.hrs)], ["", `<span class="muted" style="font-weight:400">${B.info}</span>`]],
     err, B.cost, () => { const b = addBuilding(tool.type, tool.pos.x, tool.pos.y); tool.pos = null; tool.pending = null; if (b) { toast(B.icon + " " + B.name + " under construction"); select(b); } });
 }
 
@@ -148,7 +149,7 @@ function renderInsp() {
   if (o.kind === "trail") {
     if (!G.trails.includes(o)) return closeInsp(); const D = DIFF[o.diff], c = trailCond(o), open = trailOpen(o);
     h = `<h3><span class="tag" style="background:${D.c}">${D.sym}</span> ${o.name}<button class="x" data-a="close">✕</button></h3>` +
-      (o.build > 0 ? `<div class="err">🚧 Under construction: ${o.build} day${o.build > 1 ? "s" : ""} left</div>` : "") +
+      (o.build > 0 ? `<div class="err">🚧 Under construction: ${hrsStr(o.build)} left</div>` : "") +
       row("Status", o.build > 0 ? "Building" : !o.open ? "Closed (by you)" : trailDepth(o) < 20 ? `<span class="err">Closed: not enough snow</span>` : `<span class="ok">Open</span>`) +
       row("Difficulty", D.n) + row("Length / drop", fmtM(o.len) + " / " + Math.round(o.drop) + " m") + row("Steepest pitch", Math.round(o.maxG * 100) + "%") +
       row("Snow depth", Math.round(c.d) + " cm" + (o.made ? ` (${Math.round(o.made)} made)` : "")) + row("Conditions", c.notes.join(", ") || "Packed") + row("Quality", Math.round(c.q * 100) + "%" + bar(c.q)) +
@@ -161,7 +162,7 @@ function renderInsp() {
       `<button class="btn" data-a="rename">Rename</button><button class="btn bad" data-a="demo">Demolish</button></div>`;
   } else if (o.kind === "lift") {
     if (!G.lifts.includes(o)) return closeInsp(); const T = LT[o.type], wait = o.queue.length / (T.cap / 60);
-    h = `<h3>${T.icon} ${o.name}<button class="x" data-a="close">✕</button></h3>` + (o.build > 0 ? `<div class="err">🚧 Under construction: ${o.build} day${o.build > 1 ? "s" : ""} left</div>` : "") +
+    h = `<h3>${T.icon} ${o.name}<button class="x" data-a="close">✕</button></h3>` + (o.build > 0 ? `<div class="err">🚧 Under construction: ${hrsStr(o.build)} left</div>` : "") +
       row("Status", o.build > 0 ? "Building" : o.broken ? `<span class="err">Broken down (${o.broken.toFixed(1)} h)</span>` : o.hold ? `<span class="err">Wind hold</span>` : !o.open ? "Closed (by you)" : liftRunning(o) ? `<span class="ok">Running</span>` : "Closed for the night") +
       row("Type", T.name) + row("Length / rise", fmtM(o.len) + " / " + Math.round(o.rise) + " m") + row("Capacity", T.cap.toLocaleString() + " per hour") + row("Ride time", (o.len / T.speed / 60).toFixed(1) + " min") +
       row("In line", o.queue.length + (o.queue.length ? " (≈" + Math.round(wait) + " min wait)" : "")) + row("Riding now", o.riders.length) + row("Rides today", o.rides) + row("Average wait today", o.waitN ? (o.waitSum / o.waitN).toFixed(1) + " min" : "–") +
@@ -170,7 +171,7 @@ function renderInsp() {
       `<div class="btns"><button class="btn" data-a="toggle">${o.open ? "Close lift" : "Open lift"}</button><button class="btn" data-a="rename">Rename</button><button class="btn bad" data-a="demo">Demolish</button></div>`;
   } else if (o.kind === "bld") {
     if (!G.blds.includes(o)) return closeInsp(); const B = BT[o.type];
-    h = `<h3>${B.icon} ${B.name}<button class="x" data-a="close">✕</button></h3>` + (o.build > 0 ? `<div class="err">🚧 Under construction: ${o.build} day${o.build > 1 ? "s" : ""} left</div>` : "") +
+    h = `<h3>${B.icon} ${B.name}<button class="x" data-a="close">✕</button></h3>` + (o.build > 0 ? `<div class="err">🚧 Under construction: ${hrsStr(o.build)} left</div>` : "") +
       `<p class="muted">${B.info}</p>` + (B.cap ? row("Inside now", o.inside + " / " + B.cap) : "") + row("Visits", o.visits) + (B.food ? row("Food sales", fmt$(o.rev)) : "") + row("Upkeep", fmt$(B.up) + "/day") +
       (!o.served ? `<div class="err">⚠ Not connected: put it next to a trail, lift top or the lodge so guests can reach it.</div>` : "") +
       (o.type !== "lodge" ? `<div class="btns"><button class="btn bad" data-a="demo">Demolish</button></div>` : "");

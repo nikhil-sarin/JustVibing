@@ -6,23 +6,23 @@ const DIFF = [
 const SKILL = ["Beginner", "Intermediate", "Advanced", "Expert"], SKC = ["#2fbf6b", "#3a86ff", "#2b2d38", "#e0365a"];
 const LT = {
   carpet: { name: "Magic Carpet", icon: "🟫", cap: 600, speed: 0.8, max: 160, maxG: 0.16, cost: 60000, perM: 0, up: 160, power: 8, days: 2, wind: 99, info: "Beginner conveyor. Short, flat, cheap." },
-  tbar: { name: "T-Bar", icon: "⚓", cap: 1000, speed: 3, max: 900, maxG: 0.6, cost: 220000, perM: 160, up: 450, power: 22, days: 5, wind: 75, info: "Surface lift. Beginners find it tricky." },
-  double: { name: "Double Chair", icon: "🪑", cap: 1200, speed: 2.2, max: 1700, maxG: 1.0, cost: 700000, perM: 650, up: 1100, power: 55, days: 10, wind: 55, info: "Classic fixed-grip chair. Slow but solid." },
-  quad: { name: "Express Quad", icon: "💺", cap: 2400, speed: 5, max: 2700, maxG: 1.0, cost: 1900000, perM: 1300, up: 2300, power: 120, days: 16, wind: 60, info: "Detachable high-speed quad." },
-  gondola: { name: "Gondola", icon: "🚠", cap: 2800, speed: 6, max: 4500, maxG: 1.2, cost: 4200000, perM: 2400, up: 4000, power: 210, days: 26, wind: 90, info: "Enclosed cabins: fast, runs in high wind, guests love it." }
+  tbar: { name: "T-Bar", icon: "⚓", cap: 1000, speed: 3, max: 900, maxG: 0.6, cost: 140000, perM: 90, up: 450, power: 22, days: 5, wind: 75, info: "Surface lift. Beginners find it tricky." },
+  double: { name: "Double Chair", icon: "🪑", cap: 1200, speed: 2.2, max: 1700, maxG: 1.0, cost: 420000, perM: 320, up: 900, power: 55, days: 10, wind: 55, info: "Classic fixed-grip chair. Slow but solid." },
+  quad: { name: "Express Quad", icon: "💺", cap: 2400, speed: 5, max: 2700, maxG: 1.0, cost: 1100000, perM: 650, up: 1800, power: 120, days: 16, wind: 60, info: "Detachable high-speed quad." },
+  gondola: { name: "Gondola", icon: "🚠", cap: 2800, speed: 6, max: 4500, maxG: 1.2, cost: 2600000, perM: 1300, up: 3200, power: 210, days: 26, wind: 90, info: "Enclosed cabins: fast, runs in high wind, guests love it." }
 };
 const BT = {
-  rental: { name: "Rental Shop", icon: "🎿", size: 20, cost: 250000, up: 450, cap: 30, days: 4, info: "Guests without their own gear need one, or they go home." },
-  school: { name: "Ski School", icon: "🎓", size: 24, cost: 300000, up: 700, cap: 80, days: 5, info: "First-timers take lessons: happier, safer, braver." },
-  cafe: { name: "Café", icon: "☕", size: 18, cost: 350000, up: 600, cap: 40, days: 5, food: 12, joy: 0.05, wc: 1, info: "Snacks, hot drinks and toilets. Place it on the mountain." },
-  restaurant: { name: "Restaurant", icon: "🍽️", size: 30, cost: 1000000, up: 1600, cap: 90, days: 12, food: 26, joy: 0.14, wc: 1, info: "Sit-down lunch with a view. Big spend, big smiles." },
-  apres: { name: "Après Bar", icon: "🍻", size: 22, cost: 450000, up: 700, cap: 80, days: 6, food: 18, joy: 0.08, wc: 1, info: "Live music and hot drinks. Guests stop in after their last run (best near the lodge)." },
+  rental: { name: "Rental Shop", icon: "🎿", size: 20, cost: 150000, up: 400, cap: 30, days: 4, info: "Guests without their own gear need one, or they go home." },
+  school: { name: "Ski School", icon: "🎓", size: 24, cost: 200000, up: 600, cap: 80, days: 5, info: "First-timers take lessons: happier, safer, braver." },
+  cafe: { name: "Café", icon: "☕", size: 18, cost: 220000, up: 500, cap: 40, days: 5, food: 12, joy: 0.05, wc: 1, info: "Snacks, hot drinks and toilets. Place it on the mountain." },
+  restaurant: { name: "Restaurant", icon: "🍽️", size: 30, cost: 650000, up: 1300, cap: 90, days: 12, food: 26, joy: 0.14, wc: 1, info: "Sit-down lunch with a view. Big spend, big smiles." },
+  apres: { name: "Après Bar", icon: "🍻", size: 22, cost: 300000, up: 600, cap: 80, days: 6, food: 18, joy: 0.08, wc: 1, info: "Live music and hot drinks. Guests stop in after their last run (best near the lodge)." },
   toilets: { name: "Toilets", icon: "🚻", size: 10, cost: 60000, up: 80, cap: 12, days: 2, wc: 1, info: "Cheap and very much appreciated." },
   aid: { name: "First Aid", icon: "⛑️", size: 14, cost: 150000, up: 350, days: 3, info: "Injured guests are treated kindly; safety rating up." },
   patrol: { name: "Patrol Hut", icon: "🚩", size: 14, cost: 120000, up: 500, days: 3, info: "Ski patrol: fewer accidents. One per ~8 km of trails." },
-  garage: { name: "Groomer Garage", icon: "🚜", size: 30, cost: 650000, up: 1100, days: 6, info: "Two snowcats that groom ~24 km of trail a night." },
+  garage: { name: "Groomer Garage", icon: "🚜", size: 30, cost: 400000, up: 900, days: 6, info: "Two snowcats that groom ~24 km of trail a night." },
   parking: { name: "Parking Lot", icon: "🅿️", size: 60, cost: 200000, up: 60, days: 3, cars: 250, info: "+250 cars. If the lots fill up, guests turn around." },
-  hotel: { name: "Hotel", icon: "🏨", size: 46, cost: 4000000, up: 2800, days: 30, rooms: 120, wc: 1, info: "120 rooms of overnight guests. Ski-in/ski-out pays more." },
+  hotel: { name: "Hotel", icon: "🏨", size: 46, cost: 2500000, up: 2400, days: 30, rooms: 120, wc: 1, info: "120 rooms of overnight guests. Ski-in/ski-out pays more." },
   lodge: { name: "Base Lodge", icon: "🏠", size: 44, cost: 0, up: 900, cap: 120, food: 14, joy: 0.04, wc: 1, cars: 80, days: 0, info: "Tickets, lockers, food. Every guest starts and ends here." }
 };
 const TRAIL_NAMES = ["Fox Run", "Bluebird", "Lynx", "Chamois", "Whiteout", "Corkscrew", "Sundance", "Powder Keg", "Elk Ridge", "Snowdrift", "Ptarmigan", "Avalanche Path", "Rattler", "Moonshine", "Big Sky", "Gunbarrel", "Tumbleweed", "Glacier Way", "Hare Trail", "Edelweiss", "Spruce Glade", "The Wall", "Firecracker", "Lazy River", "Golden Eagle", "Timberline", "Icicle", "Sidewinder", "Upper Crust", "Last Chance", "Marmot", "Coyote", "North Face", "Silver Fir", "Cloud Nine", "Ballroom", "Kingpin", "Meadowlark", "Thunderbolt", "Wolverine"];
@@ -48,15 +48,15 @@ const bandAlt = b => 1100 + b * 200;
 
 // ---------- state ----------
 let G = null, guests = [], gid = 1;
-function newGame(seed) {
+function newGame(seed, sandbox) {
   G = {
-    v: 1, seed, year: 1, day: 0, min: 420, cash: 5000000, loan: 0,
+    v: 1, seed, sandbox: !!sandbox, year: 1, day: 0, min: 420, cash: sandbox ? 1e9 : 10000000, loan: 0,
     prices: { ticket: 49, rental: 35, lesson: 65, food: 1, hotel: 190, pass: 449, parking: 0 },
     budget: { marketing: 0, maint: 1, pay: 1 }, snowOn: true,
     trails: [], lifts: [], blds: [], nid: 1, names: { t: 0, l: 0 },
     snow: new Array(NB).fill(0), wx: null, fc: [], rep: 1.5, stars: 1.5, aware: 0, passes: 0,
     hist: [], led: {}, sled: {}, day$: { in: 0, out: 0 }, today: null, goals: {}, th: {}, best: { guests: 0 },
-    stat: { visits: 0, injuries: 0, runs: 0, turned: 0 }, seasonStartCash: 5000000, lastReport: null, tut: 0
+    stat: { visits: 0, injuries: 0, runs: 0, turned: 0 }, seasonStartCash: 10000000, lastReport: null, tut: 0
   };
   genTerrain(seed); prepTerrain();
   const base = H(BASE.x, BASE.y); for (let b = 0; b < NB; b++) G.snow[b] = bandAlt(b) < base - 150 ? 0 : 35 + b * 9;
@@ -117,7 +117,7 @@ function trailStats(raw) {
   for (let i = 0; i < pts.length; i++) { const sl = slopeAt(pts[i].x, pts[i].y); if (sl > 1.25) cliff++; }
   for (let i = 0; i + 10 < pts.length - 24; i++) if ((hs[i] - hs[i + 10]) / (cum[i + 10] - cum[i]) < 0.03) flat++;   // the run-out at the bottom doesn't count
   const avgG = drop / (len || 1), diff = maxG < 0.26 ? 0 : maxG < 0.44 ? 1 : maxG < 0.68 ? 2 : 3;
-  const trees = forestAlong(pts), cost = Math.round(len * 45 + trees * 60 + Math.max(0, maxG - 0.3) * len * 80);
+  const trees = forestAlong(pts), cost = Math.round(len * 25 + trees * 35 + Math.max(0, maxG - 0.3) * len * 40);
   const err = len < 80 ? "Too short" : drop < 10 ? "Trails have to go downhill" : climb > 9 ? "Goes uphill too much (" + Math.round(climb) + " m climb)" : cliff > 2 ? "Crosses cliffs: too steep to ski" : "";
   return { pts, cum, len, drop, maxG, avgG, diff, trees, cost, err, flat: flat * 5, hs };
 }
@@ -218,7 +218,7 @@ function trailCond(t) {   // a 0-1 quality number and the most notable condition
 
 // ---------- money ----------
 function earn(v, cat) { G.cash += v; G.led[cat] = (G.led[cat] || 0) + v; G.sled[cat] = (G.sled[cat] || 0) + v; if (cat !== "rewards" && cat !== "salvage") G.day$.in += v; }
-function spend(v, cat) { G.cash -= v; G.led[cat] = (G.led[cat] || 0) - v; G.sled[cat] = (G.sled[cat] || 0) - v; if (cat !== "construction") G.day$.out += v; }
+function spend(v, cat) { if (G.sandbox && cat === "construction") v = 0; G.cash -= v; G.led[cat] = (G.led[cat] || 0) - v; G.sled[cat] = (G.sled[cat] || 0) - v; if (cat !== "construction") G.day$.out += v; }
 const INCOME = ["tickets", "passes", "rentals", "lessons", "food", "hotel", "parking", "salvage", "rewards"];
 
 // ---------- demand ----------

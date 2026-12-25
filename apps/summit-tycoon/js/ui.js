@@ -5,11 +5,16 @@ let W = 0, Hh = 0, DPR = 1;
 const cam = { x: MW / 2, y: MH * 0.62, z: 0.5 };
 function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; Hh = innerHeight; cv.width = W * DPR; cv.height = Hh * DPR; clampCam(); }
 addEventListener("resize", resize);
-const zMin = () => Math.min(W / MW, Hh / MH) * 0.95;
-function clampCam() { cam.z = clamp(cam.z, zMin(), 5); cam.x = clamp(cam.x, 0, MW); cam.y = clamp(cam.y, 0, MH); }
+const zMin = () => Math.max(W / MW, (Hh - 150) / MH);
+function clampCam() {
+  if (!isFinite(cam.z)) cam.z = 0.6; if (!isFinite(cam.x)) cam.x = MW / 2; if (!isFinite(cam.y)) cam.y = MH / 2;
+  cam.z = clamp(cam.z, zMin(), 5); const hw = W / 2 / cam.z, hh = Hh / 2 / cam.z;
+  const top = 70 / cam.z, bot = 80 / cam.z;   // room so the edges can be scrolled out from under the HUD and toolbar
+  cam.x = clamp(cam.x, Math.min(hw, MW / 2), Math.max(MW - hw, MW / 2)); cam.y = clamp(cam.y, hh - top, MH - hh + bot);
+}
 const toWorld = (sx, sy) => ({ x: (sx - W / 2) / cam.z + cam.x, y: (sy - Hh / 2) / cam.z + cam.y });
 const toScreen = (x, y) => ({ x: (x - cam.x) * cam.z + W / 2, y: (y - cam.y) * cam.z + Hh / 2 });
-function zoomAt(sx, sy, f) { const a = toWorld(sx, sy); cam.z = clamp(cam.z * f, zMin(), 5); const b = toWorld(sx, sy); cam.x += a.x - b.x; cam.y += a.y - b.y; clampCam(); }
+function zoomAt(sx, sy, f) { if (!isFinite(f) || f <= 0) return; const a = toWorld(sx, sy); cam.z = clamp(cam.z * f, zMin(), 5); const b = toWorld(sx, sy); cam.x += a.x - b.x; cam.y += a.y - b.y; clampCam(); }
 
 // ---------- tools ----------
 const tool = { mode: "select", type: null, pts: null, a: null, b: null, pos: null, pending: null, drawing: false };
@@ -26,8 +31,8 @@ function renderSub() {
   const cat = tool.mode === "lift" ? LT : tool.mode === "bld" ? BT : null; if (!cat) return;
   if (subMini) { const T = cat[tool.type], b = document.createElement("button"); b.className = "on"; b.innerHTML = `<span class="i">${T.icon}</span><b>${T.name} ▴</b><small>tap to change</small>`; b.onclick = () => { subMini = false; renderSub(); }; s.appendChild(b); return; }
   for (const [k, T] of Object.entries(cat)) { if (k === "lodge") continue;
-    const b = document.createElement("button"); b.className = (tool.type === k ? "on " : "") + (G.cash < T.cost ? "na" : "");
-    b.innerHTML = `<span class="i">${T.icon}</span><b>${T.name}</b><small>${fmt$(T.cost)}${T.perM ? " + " + fmt$(T.perM) + "/m" : ""}</small>`;
+    const b = document.createElement("button"); b.className = (tool.type === k ? "on " : "") + (!G.sandbox && G.cash + 4e6 < T.cost ? "na" : "");
+    b.innerHTML = `<span class="i">${T.icon}</span><b>${T.name}</b><small>${G.sandbox ? "free" : fmt$(T.cost) + (T.perM ? " + " + fmt$(T.perM) + "/m" : "")}</small>`;
     b.onclick = () => { tool.type = k; tool.a = tool.b = tool.pos = null; tool.pending = null; subMini = true; $("prev").classList.remove("on"); renderSub(); updateHint(); toast(T.icon + " " + T.info); };
     s.appendChild(b); }
 }
@@ -56,7 +61,7 @@ function snapEnd(p) {
 const ptrs = new Map(); let pinch = null, panning = null, downAt = null;
 cv.addEventListener("pointerdown", e => {
   cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; tool.drawing = false; if (tool.mode === "trail" && !tool.pending) tool.pts = null; panning = null; return; }
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; tool.drawing = false; if (tool.mode === "trail" && !tool.pending) tool.pts = null; panning = null; return; }
   if (ptrs.size > 2) return;
   downAt = { x: e.clientX, y: e.clientY, t: performance.now() };
   const w = toWorld(e.clientX, e.clientY);
@@ -70,7 +75,7 @@ cv.addEventListener("pointermove", e => {
   if (!ptrs.has(e.pointerId)) { if (tool.mode === "bld" && !tool.pending && e.pointerType === "mouse") tool.pos = toWorld(e.clientX, e.clientY); return; }
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pinch && ptrs.size >= 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-    zoomAt(cx, cy, d / pinch.d); cam.x -= (cx - pinch.cx) / cam.z; cam.y -= (cy - pinch.cy) / cam.z; clampCam(); pinch = { d, cx, cy }; return; }
+    zoomAt(cx, cy, Math.max(10, d) / pinch.d); cam.x -= (cx - pinch.cx) / cam.z; cam.y -= (cy - pinch.cy) / cam.z; clampCam(); pinch = { d, cx, cy }; pinch.d = Math.max(10, d); return; }
   if (panning) { cam.x = panning.cx - (e.clientX - panning.x) / cam.z; cam.y = panning.cy - (e.clientY - panning.y) / cam.z; clampCam(); return; }
   if (!tool.drawing) return; const w = toWorld(e.clientX, e.clientY);
   if (tool.mode === "trail" && tool.pts) { const l = tool.pts[tool.pts.length - 1]; if (Math.hypot(w.x - l.x, w.y - l.y) > 6) tool.pts.push(w); }
@@ -100,7 +105,7 @@ addEventListener("keydown", e => {
 
 // ---------- previews ----------
 function previewCard(title, rows, err, cost, onBuild) {
-  const p = $("prev"), afford = G.cash - cost >= -2e6;
+  if (G.sandbox) cost = 0; const p = $("prev"), afford = G.sandbox || G.cash - cost >= -4e6;
   p.innerHTML = `<h3>${title}<button class="x" data-a="cancel">✕</button></h3>` + rows.map(([a, b]) => `<div class="row"><span>${a}</span><span>${b}</span></div>`).join("") +
     (err ? `<div class="err">⛔ ${err}</div>` : !afford ? `<div class="err">Not enough money (even with your credit line)</div>` : "") +
     `<div class="btns"><button class="btn pri" data-a="build" ${err || !afford ? "disabled" : ""}>Build ${fmt$(cost)}</button><button class="btn" data-a="cancel">Cancel</button></div>` +
@@ -208,7 +213,7 @@ function renderPanel() {
       `<div class="muted">Expected visitors tomorrow at this price: <b>${demand(G.fc[0], G.day + 1).n}</b></div>` +
       `<h4>Policies</h4>` + seg("pay", "Staff pay", G.budget.pay, ["Low", "Fair", "Generous"]) + seg("maint", "Lift maintenance", G.budget.maint, ["Minimal", "Standard", "Premium"]) +
       slider("marketing", "Marketing per day", G.budget.marketing, 0, 20000, 500, v => fmt$(v)) +
-      `<h4>Bank</h4>` + row("Loan", fmt$(G.loan) + " at 7%") + `<div class="btns"><button class="btn" data-p="borrow">Borrow $500k</button><button class="btn" data-p="repay" ${G.loan <= 0 || G.cash < 500000 ? "disabled" : ""}>Repay $500k</button></div>` +
+      `<h4>Bank</h4>` + row("Loan", fmt$(G.loan) + " at 7%") + `<div class="btns"><button class="btn" data-p="borrow" ${G.loan >= 15e6 ? "disabled" : ""}>Borrow $1M</button><button class="btn" data-p="repay" ${G.loan <= 0 || G.cash < 1000000 ? "disabled" : ""}>Repay $1M</button></div><div class="muted">Credit line up to $15M; a build can also take you up to $4M overdrawn.</div>` +
       `</div><div><h4>This season</h4>` + Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => row(k[0].toUpperCase() + k.slice(1), `<span style="color:${v < 0 ? "var(--red)" : "var(--green)"}">${fmt$(v)}</span>`)).join("") +
       row("<b>Operating profit</b>", fmt$(Object.entries(cats).filter(([k]) => k !== "construction").reduce((a, [, v]) => a + v, 0))) +
       `<h4>Cash (last 60 days)</h4><canvas class="chart" id="chCash"></canvas><h4>Guests per day</h4><canvas class="chart" id="chGuests"></canvas></div></div>`;
@@ -267,7 +272,7 @@ $("panel").onchange = () => { if (panelTab === "money") renderPanel(); };
 $("panel").onclick = e => {
   const a = e.target.dataset.p, g = e.target.dataset.g;
   if (g) { const v = +e.target.dataset.v; if (g === "snowOn") G.snowOn = !!v; else G.budget[g] = v; renderPanel(); return; }
-  if (a === "close") closePanel(); if (a === "borrow") { if (G.loan < 8e6) { G.loan += 500000; G.cash += 500000; } renderPanel(); } if (a === "repay") { G.loan -= 500000; G.cash -= 500000; renderPanel(); }
+  if (a === "close") closePanel(); if (a === "borrow") { if (G.loan < 15e6) { G.loan += 1000000; G.cash += 1000000; } renderPanel(); } if (a === "repay") { G.loan -= 1000000; G.cash -= 1000000; renderPanel(); }
   if (a === "save") { save(); toast("💾 Saved"); } if (a === "new") { if (confirm("Start over on a new mountain? Your current resort will be lost.")) { localStorage.removeItem(SAVE_KEY); startNew(); closePanel(); } }
   if (a === "help") { openPanel("menu"); }
 };
@@ -284,7 +289,7 @@ function drawCharts() {
 // ---------- toasts, HUD, hints ----------
 function toast(msg, kind = "") { const t = document.createElement("div"); t.className = "toast card " + kind; t.textContent = msg; const box = $("toasts"); box.prepend(t); while (box.children.length > 5) box.lastChild.remove(); setTimeout(() => t.remove(), 6500); }
 function updateHud() {
-  $("cash").textContent = fmt$(G.cash); $("cash").className = G.cash < 0 ? "neg" : ""; $("loanT").textContent = G.loan ? "loan " + fmt$(G.loan) : "no loan";
+  $("cash").textContent = G.sandbox ? "∞" : fmt$(G.cash); $("cash").className = G.cash < 0 ? "neg" : ""; $("loanT").textContent = G.sandbox ? "sandbox: building is free" : G.loan ? "loan " + fmt$(G.loan) : "no loan";
   $("date").textContent = timeStr(G.min); $("dateS").textContent = dateStr(G.day) + " · Y" + G.year + (isHoliday(G.day) ? " 🎉" : isWeekend(G.day) ? " · weekend" : "");
   $("wx").textContent = WX[G.wx.type].i + " " + Math.round(G.wx.temp) + "°"; $("wxS").textContent = G.wx.wind + " km/h" + (G.lastSnow > 5 ? " · " + Math.round(G.lastSnow) + " cm new" : "");
   const on = guests.reduce((a, g) => a + (g.st !== "gone"), 0); $("guests").textContent = "⛷ " + on; $("guestS").textContent = G.today.arrived + " today";
@@ -402,9 +407,10 @@ function afterDay(r) {
   if (G.cash < -1500000) toast("🏦 You're deep in the red: borrow from the bank in Finance or cut costs", "bad");
   updateHint(); if (panelTab) renderPanel();
 }
-function startNew() { const q = +new URLSearchParams(location.search).get("seed"); newGame(q || Math.floor(Math.random() * 1e6)); guests = []; sel = null; setTool("select"); setSpeed(0); fitView(); $("menu").classList.add("hide"); updateHint(); updateHud(); }
+function startNew(sandbox) { const q = +new URLSearchParams(location.search).get("seed"); newGame(q || Math.floor(Math.random() * 1e6), sandbox); guests = []; sel = null; setTool("select"); setSpeed(0); fitView(); $("menu").classList.add("hide"); updateHint(); updateHud(); }
 function fitView() { cam.z = Math.max(zMin(), Math.min(W / 900, Hh / 700)); cam.x = BASE.x; cam.y = BASE.y - 300 / cam.z * 0.6; clampCam(); }
-$("newBtn").onclick = () => { if (localStorage.getItem(SAVE_KEY) && !confirm("Start a new mountain? Your saved resort will be replaced.")) return; startNew(); };
+$("newBtn").onclick = () => { if (localStorage.getItem(SAVE_KEY) && !confirm("Start a new mountain? Your saved resort will be replaced.")) return; startNew(false); };
+$("sandBtn").onclick = () => { if (localStorage.getItem(SAVE_KEY) && !confirm("Start a new mountain? Your saved resort will be replaced.")) return; startNew(true); };
 $("contBtn").onclick = () => { try { deserialize(localStorage.getItem(SAVE_KEY)); sel = null; setTool("select"); setSpeed(0); fitView(); $("menu").classList.add("hide"); updateHint(); updateHud(); } catch (e) { console.error(e); toast("Save was unreadable; starting fresh", "bad"); startNew(); } };
 if (localStorage.getItem(SAVE_KEY)) $("contBtn").classList.remove("hide");
 resize(); requestAnimationFrame(frame);

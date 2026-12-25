@@ -72,7 +72,7 @@
   #menu .btn { display: block; width: 100%; margin: 7px 0; padding: 12px; font-size: 15px; }
   .hide { display: none !important; }
   @media (max-height: 460px) { #tools button { height: 46px; min-width: 50px; font-size: 18px; } #tools button small { font-size: 9.5px; } .chip { min-height: 36px; padding: 3px 8px; } #insp, #prev { top: 50px; max-height: calc(100vh - 116px); } #hint { top: 50px; } #sub { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 58px); } #toasts, #zoom { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 58px); } }
-  @media (max-width: 640px) and (orientation: portrait) { #wxC small, #guestC small { display: none; } }
+  @media (max-width: 640px) and (orientation: portrait) { #wxC small, #guestC small, #starC small, #dateC small { display: none; } .chip { padding: 3px 7px; min-height: 34px; } .chip b { font-size: 13px; } #speed button { width: 30px; font-size: 12px; } #top { gap: 4px; } #hint { top: calc(max(6px, env(safe-area-inset-top)) + 88px); font-size: 12px; } #insp, #prev { top: auto; bottom: calc(max(6px, env(safe-area-inset-bottom)) + 66px); max-height: 50vh; } }
 </style>
 </head>
 <body>
@@ -109,13 +109,14 @@
     <h1>🏔️ Summit Tycoon</h1>
     <p>Build lifts, carve trails, keep the snow good and the lines short. Turn an empty mountain into a five-star resort.</p>
     <button class="btn pri hide" id="contBtn">Continue</button>
-    <button class="btn" id="newBtn">New mountain</button>
+    <button class="btn" id="newBtn">New mountain <small class="muted">(career, $10M to start)</small></button>
+    <button class="btn" id="sandBtn">Sandbox <small class="muted">(build anything for free)</small></button>
     <p class="muted" style="margin-top:12px">Drag to pan · pinch or scroll to zoom · two fingers pan while drawing</p>
   </div>
 </div>
-<script src="js/world.js?v=1"></script>
-<script src="js/sim.js?v=1"></script>
-<script src="js/ui.js?v=1"></script>
+<script src="js/world.js?v=2"></script>
+<script src="js/sim.js?v=2"></script>
+<script src="js/ui.js?v=2"></script>
 <script>
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>

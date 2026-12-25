@@ -28,7 +28,7 @@ function rawH(x, y) {
   h -= Math.pow(1 - g, 3) * 95 * smooth(Math.min(1, t));          // gullies running down the fall line
   h += (fbm(x / 170, y / 170, s + 130, 3) - 0.5) * 40 * t * t;     // rolls, knolls and the odd cliff band up high
   h += (fbm(x / 420, y / 420, s + 170, 3) - 0.5) * 18;             // the valley floor isn't quite flat
-  const dv = Math.hypot((x - BASE.x) / 340, (y - BASE.y) / 180); if (dv < 1) h = lerp(BASE_ALT + 2, h, smooth(dv));   // a flat spot for the village
+  const dv = Math.hypot((x - BASE.x) / 300, (y - BASE.y) / 110); if (dv < 1) h = lerp(BASE_ALT + 2, h, smooth(dv));   // a flat spot for the village
   return h;
 }
 function rawForest(x, y, alt) {

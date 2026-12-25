@@ -97,7 +97,7 @@ const tempAt = (alt, w = G.wx) => w.temp - (alt - BASE_ALT) * 0.0065;
 function liftStats(type, a, b) {
   const T = LT[type], len = Math.hypot(b.x - a.x, b.y - a.y), rise = H(b.x, b.y) - H(a.x, a.y), slope = len ? rise / len : 0;
   let maxG = 0; for (let i = 1; i <= 10; i++) { const p = lerp(a.x, b.x, i / 10), q = lerp(a.y, b.y, i / 10), p0 = lerp(a.x, b.x, (i - 1) / 10), q0 = lerp(a.y, b.y, (i - 1) / 10); maxG = Math.max(maxG, (H(p, q) - H(p0, q0)) / (len / 10 || 1)); }
-  const cost = T.cost + T.perM * len, err = len < 40 ? "Too short" : len > T.max ? "Too long (max " + T.max + " m)" : rise < 8 ? "Must go uphill" : (type === "carpet" || type === "tbar") && maxG > T.maxG ? "Too steep for a " + T.name : !inMap(b.x, b.y) ? "Off the map" : "";
+  const cost = T.cost + T.perM * len, err = len < 40 ? "Too short" : len > T.max ? "Too long (max " + T.max + " m)" : rise < (type === "carpet" ? 3 : 8) ? "Must go uphill" : (type === "carpet" || type === "tbar") && maxG > T.maxG ? "Too steep for a " + T.name : !inMap(b.x, b.y) ? "Off the map" : "";
   return { len, rise, slope, cost, err, ride: len / T.speed };
 }
 function addLift(type, a, b, free) {

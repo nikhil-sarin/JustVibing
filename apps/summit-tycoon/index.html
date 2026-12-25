@@ -123,7 +123,7 @@
 <script type="module">
 import * as THREE from "../powder-rush/three.module.min.js";
 window.THREE = THREE;
-for (const f of ["world", "sim", "render3d", "ui"]) await new Promise((ok, bad) => { const s = document.createElement("script"); s.src = `js/${f}.js?v=5`; s.onload = ok; s.onerror = () => bad(new Error("failed to load " + f)); document.body.append(s); });
+for (const f of ["world", "sim", "render3d", "ui"]) await new Promise((ok, bad) => { const s = document.createElement("script"); s.src = `js/${f}.js?v=6`; s.onload = ok; s.onerror = () => bad(new Error("failed to load " + f)); document.body.append(s); });
 </script>
 <script>
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});

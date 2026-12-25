@@ -21,7 +21,6 @@ const R3 = (() => {
   let terr = null, SLV = null, overlay = false;
   const snowTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 9000; i++) { const v = 200 + Math.random() * 55 | 0; x.fillStyle = `rgba(${v - 20},${v - 8},${v + 10},${0.06 + Math.random() * 0.12})`; x.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 2); }
-    for (let i = 0; i < 40; i++) { x.strokeStyle = `rgba(160,180,215,${0.05 + Math.random() * 0.06})`; x.lineWidth = 2 + Math.random() * 4; x.beginPath(); const y0 = Math.random() * 256; for (let px = -8; px <= 264; px += 8) x.lineTo(px, y0 + Math.sin(px * 0.03 + i) * 6); x.stroke(); }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
   const terrMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: snowTex });
   function gridGeo(nx, nz, x0, z0, step, hf) {
@@ -68,6 +67,8 @@ const R3 = (() => {
     const P = [], N = [], Cc = [];
     for (const [g0, c] of parts) { const g = g0.index ? g0.toNonIndexed() : g0; g.computeVertexNormals(); P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) { const y = g.attributes.position.getY(i), top = c[0] < 0.5 && y > 9 ? 0.55 : c[0] < 0.5 && y > 6.5 ? 0.25 : 0; Cc.push(lin(lerp(c[0], 0.92, top)), lin(lerp(c[1], 0.95, top)), lin(lerp(c[2], 1, top))); } }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); return g; })();
+  const treeFar = (() => { const g = new THREE.ConeGeometry(2.6, 10, 4, 1, true).translate(0, 5.5, 0).toNonIndexed(); g.computeVertexNormals(); const c = []; for (let i = 0; i < g.attributes.position.count; i++) { const y = g.attributes.position.getY(i); c.push(...(y > 9 ? [0.75, 0.8, 0.85] : [lin(0.17), lin(0.34), lin(0.26)])); } g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3)); return g; })();
+  let treeLod = 0;
   const TILE = 500, treeMat = new THREE.MeshLambertMaterial({ vertexColors: true }); let tiles = [];
   function genTrees() {
     for (const t of tiles) { scene.remove(t.mesh); t.mesh.dispose(); } tiles = [];
@@ -82,7 +83,7 @@ const R3 = (() => {
       const h = rawH(wx, wz); if (hash2(x, z, SEED + 9) > rawForest(wx, wz, h) * 0.9) continue; add(wx, wz, 1.1 + hash2(x, z, SEED + 11) * 0.7, false);
     }
     for (const t of map.values()) {
-      const n = t.x.length, mesh = new THREE.InstancedMesh(treeGeo, treeMat, n); mesh.castShadow = true;
+      const n = t.x.length, mesh = new THREE.InstancedMesh(treeLod ? treeFar : treeGeo, treeMat, n); mesh.castShadow = true;
       tiles.push({ mesh, x: Float32Array.from(t.x), z: Float32Array.from(t.z), s: Float32Array.from(t.s), n, inner: t.inner }); scene.add(mesh);
     }
     for (const t of tiles) if (!t.inner) placeTile(t);
@@ -250,7 +251,7 @@ const R3 = (() => {
   const C = { tx: BASE.x, tz: BASE.y - 1100, dist: 3000, yaw: 0, tilt: 0 };
   const pitch = () => clamp(lerp(0.3, 0.66, smooth(clamp((C.dist - 100) / 5000, 0, 1))) + C.tilt, 0.15, 1.4);
   function updateCam() {
-    C.dist = clamp(C.dist, 60, 6000); C.tx = clamp(C.tx, 0, MW); C.tz = clamp(C.tz, 0, MH);
+    C.dist = clamp(C.dist, 60, 5200); C.tx = clamp(C.tx, 0, MW); C.tz = clamp(C.tz, 0, MH);
     if (!HG) return; const ty = H(C.tx, C.tz) - A0, p = pitch();
     camera.position.set(C.tx + Math.sin(C.yaw) * Math.cos(p) * C.dist, ty + Math.sin(p) * C.dist, C.tz + Math.cos(C.yaw) * Math.cos(p) * C.dist);
     const g = (inMap(camera.position.x, camera.position.z) ? H(camera.position.x, camera.position.z) : rawH(camera.position.x, camera.position.z)) - A0 + 15; if (camera.position.y < g) camera.position.y = g;
@@ -269,7 +270,7 @@ const R3 = (() => {
   let grab = null;
   function panStart(sx, sy) { const p = pick(sx, sy); grab = p ? { x: p.x, y: p.y, h: (inMap(p.x, p.y) ? H(p.x, p.y) : rawH(p.x, p.y)) - A0 } : null; }
   function panMove(sx, sy) { if (!grab) return; const p = planeHit(sx, sy, grab.h); if (!p) return; C.tx += grab.x - p.x; C.tz += grab.y - p.y; updateCam(); }
-  function zoomBy(f, sx, sy) { if (!isFinite(f) || f <= 0) return; const p = sx === undefined ? null : pick(sx, sy), d0 = C.dist; C.dist = clamp(C.dist * f, 60, 6000); const k = 1 - C.dist / d0; if (p && p.inMap) { C.tx += (p.x - C.tx) * k; C.tz += (p.y - C.tz) * k; } updateCam(); }
+  function zoomBy(f, sx, sy) { if (!isFinite(f) || f <= 0) return; const p = sx === undefined ? null : pick(sx, sy), d0 = C.dist; C.dist = clamp(C.dist * f, 60, 5200); const k = 1 - C.dist / d0; if (p && p.inMap) { C.tx += (p.x - C.tx) * k; C.tz += (p.y - C.tz) * k; } updateCam(); }
   function rotateBy(a) { C.yaw += a; updateCam(); }
   function tiltBy(a) { C.tilt = clamp(C.tilt + a, -0.3, 0.4); updateCam(); }
   function proj(x, y, h) { V.set(x, (h === undefined ? H(x, y) : h) - A0, y).project(camera); return { x: (V.x + 1) / 2 * innerWidth, y: (1 - V.y) / 2 * innerHeight, ok: V.z < 1 && V.z > -1 }; }
@@ -286,15 +287,18 @@ const R3 = (() => {
     sigT -= rdt; if (sigT <= 0) { sigT = 0.3; const s = signature(); const cars = Math.round(guests.length / 60); if (s !== sig) { sig = s; carSig = cars; buildTrails(); buildLifts(); buildBlds(); } else if (cars !== carSig) { carSig = cars; buildBlds(); } }
     const sw = clamp(C.dist / 150, 3.5, 22); if (Math.abs(sw - stripeW) / stripeW > 0.35) { stripeW = sw; buildTrails(); }
     updateChairs(clock); updateGuests(); const sh = C.dist < 2600; if (sh !== shadowsOn) { shadowsOn = sh; for (const t of tiles) t.mesh.castShadow = sh; }
+    const lod = C.dist > 1800 ? 1 : 0; if (lod !== treeLod) { treeLod = lod; for (const t of tiles) t.mesh.geometry = lod ? treeFar : treeGeo; }
     const day = clamp((G.min - 360) / 60, 0, 1) * clamp((1080 - G.min) / 80, 0, 1), storm = G.wx.type === "storm" || G.wx.type === "fog", ss = Math.round(day * 20) + (storm ? "s" : "");
     if (ss !== skyState) { skyState = ss; paintSky(day, storm); const fc = new THREE.Color(storm ? "#d0d6df" : "#c7d9f2").lerp(new THREE.Color("#2a3558"), 1 - day); scene.fog.color.copy(fc); }
-    scene.fog.near = storm ? 600 : 3500; scene.fog.far = storm ? 5000 : 16000;
+    scene.fog.near = C.dist + (storm ? 300 : 3000); scene.fog.far = scene.fog.near + (storm ? 4500 : 16000);
     hemi.intensity = lerp(0.25, storm ? 1.3 : 1.15, day); sun.intensity = lerp(0.05, storm ? 0.6 : 2.3, day);
     const ty = H(C.tx, C.tz) - A0, e = clamp(C.dist * 0.75, 150, 1800);
     sun.position.set(C.tx + SUN.x * 3000, ty + SUN.y * 3000, C.tz + SUN.z * 3000); sun.target.position.set(C.tx, ty, C.tz);
     const sc = sun.shadow.camera; if (sc.right !== e) { sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 100; sc.far = 7000; sc.updateProjectionMatrix(); }
     renderer.render(scene, camera);
   }
+  cv.addEventListener("webglcontextlost", e => { e.preventDefault(); if (typeof toast === "function") toast("Graphics reset by the phone, reloading the view…", "bad"); });
+  cv.addEventListener("webglcontextrestored", () => { buildTerrain(); sig = ""; });
   addEventListener("resize", resize);
   return { buildTerrain, snow, trees, setOverlay, setPreview, setMarkers, pick, panStart, panMove, zoomBy, rotateBy, tiltBy, proj, home, resize, render, C, refresh: () => { sig = ""; }, get dist() { return C.dist; }, renderer, scene, camera };
 })();

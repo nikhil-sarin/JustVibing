@@ -114,11 +114,12 @@ function trailStats(raw) {
   for (let i = 0; i + 12 < pts.length; i++) maxG = Math.max(maxG, (hs[i] - hs[i + 12]) / (cum[i + 12] - cum[i]));   // steepest sustained 60 m
   if (pts.length <= 12) maxG = drop / (len || 1);
   let lo = hs[0]; for (let i = 1; i < pts.length; i++) { lo = Math.min(lo, hs[i]); climb = Math.max(climb, hs[i] - lo); }
-  for (let i = 0; i < pts.length; i++) { const sl = slopeAt(pts[i].x, pts[i].y); if (sl > 1.25) cliff++; }
+  let run = 0; for (let i = 0; i < pts.length; i++) { const sl = slopeAt(pts[i].x, pts[i].y); run = sl > 1.35 ? run + 1 : 0; cliff = Math.max(cliff, run); }
   for (let i = 0; i + 10 < pts.length - 24; i++) if ((hs[i] - hs[i + 10]) / (cum[i + 10] - cum[i]) < 0.03) flat++;   // the run-out at the bottom doesn't count
   const avgG = drop / (len || 1), diff = maxG < 0.26 ? 0 : maxG < 0.44 ? 1 : maxG < 0.68 ? 2 : 3;
   const trees = forestAlong(pts), cost = Math.round(len * 25 + trees * 35 + Math.max(0, maxG - 0.3) * len * 40);
-  const err = len < 80 ? "Too short" : drop < 10 ? "Trails have to go downhill" : climb > 9 ? "Goes uphill too much (" + Math.round(climb) + " m climb)" : cliff > 2 ? "Crosses cliffs: too steep to ski" : "";
+  if (climb > 8) flat += climb * 6;   // small uphill bits are allowed but skiers have to skate them
+  const err = len < 60 ? "Too short" : drop < 10 ? "Trails have to go downhill" : climb > 25 ? "Climbs " + Math.round(climb) + " m uphill: skiers can't do that" : cliff > 3 ? "Crosses a cliff (red on the slope map)" : "";
   return { pts, cum, len, drop, maxG, avgG, diff, trees, cost, err, flat: flat * 5, hs };
 }
 const buildHrs = len => Math.round((0.5 + len / 700) * 2) / 2;
@@ -420,7 +421,7 @@ function tickGuests(dt) {
   for (let i = 0; i < guests.length; i++) {
     const g = guests[i]; if (g.st === "gone") continue;
     const hrs = dt / 3600; g.hunger += hrs / 3.6; g.bladder += hrs / 3; g.energy -= hrs * 0.035;
-    const feels = tempAt(g.y < 1400 ? H(g.x, g.y) : BASE_ALT) - G.wx.wind * 0.12; if (feels < -12 && g.st !== "in") g.cold += hrs * (-feels - 12) * 0.03; else g.cold = Math.max(0, g.cold - hrs * 0.5);
+    const feels = tempAt(H(g.x, g.y)) - G.wx.wind * 0.12; if (feels < -12 && g.st !== "in") g.cold += hrs * (-feels - 12) * 0.03; else g.cold = Math.max(0, g.cold - hrs * 0.5);
     if (g.hunger > 0.95 && Math.random() < dt / 1800) thought(g, "Starving: no food on this part of the mountain", -0.05);
     if (g.bladder > 1 && Math.random() < dt / 1500) thought(g, "Desperately need a toilet", -0.06);
     if (g.cold > 1 && Math.random() < dt / 1500) thought(g, "Freezing cold, need to warm up", -0.05);
@@ -632,5 +633,5 @@ function deserialize(s) {
   for (const L of G.lifts) { L.queue = []; L.riders = []; L.entries = []; L.acc = 0; }
   guests = []; G.min = 420; startDay(); rebuildNet(); repaintAll();
 }
-const SAVE_KEY = "summit-tycoon-save";
+const SAVE_KEY = "summit-tycoon-save-3d";
 function save() { try { localStorage.setItem(SAVE_KEY, serialize()); } catch (e) { } }

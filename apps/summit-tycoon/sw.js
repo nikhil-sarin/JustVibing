@@ -1,6 +1,6 @@
 // Network-first so updates show up straight away; cache is the offline fallback.
-const CACHE = "summit-tycoon-v3";
-const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./js/world.js", "./js/sim.js", "./js/ui.js"];
+const CACHE = "summit-tycoon-v5";
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./js/world.js", "./js/sim.js", "./js/render3d.js", "./js/ui.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener("fetch", e => {

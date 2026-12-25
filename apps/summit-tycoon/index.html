@@ -29,7 +29,8 @@
   #tools button small { font-size: 10.5px; font-weight: 700; margin-top: 1px; }
   #tools button.on { background: var(--ink); color: #fff; }
   #tools .sep { width: 1px; background: #14213d22; margin: 6px 2px; }
-  #sub { position: fixed; bottom: calc(max(6px, env(safe-area-inset-bottom)) + 66px); left: 50%; transform: translateX(-50%); display: none; gap: 6px; padding: 6px; max-width: calc(100vw - 12px); overflow-x: auto; scrollbar-width: none; }
+  :root { --bot: 66px; --bot2: 66px; }
+  #sub { position: fixed; bottom: var(--bot); left: 50%; transform: translateX(-50%); display: none; gap: 6px; padding: 6px; max-width: calc(100vw - 12px); overflow-x: auto; scrollbar-width: none; }
   #sub.on { display: flex; }
   #sub button { width: 108px; flex: none; border-radius: 10px; background: #eef3fb; padding: 6px; text-align: left; }
   #sub button.on { background: var(--ink); color: #fff; }
@@ -40,6 +41,7 @@
   #hint:empty, body:has(#insp.on) #hint, body:has(#prev.on) #hint { display: none; }
   #insp, #prev { position: fixed; right: max(6px, env(safe-area-inset-right)); top: calc(max(6px, env(safe-area-inset-top)) + 54px); width: min(330px, 92vw); max-height: calc(100vh - 140px); overflow-y: auto; padding: 12px 14px; display: none; }
   #insp.on, #prev.on { display: block; }
+  @media (min-width: 641px) { #insp, #prev { right: calc(max(6px, env(safe-area-inset-right)) + 48px); } }
   h3 { margin: 0 0 6px; font-size: 17px; display: flex; align-items: center; gap: 6px; }
   h3 .x { margin-left: auto; background: #e8eef7; border-radius: 50%; width: 28px; height: 28px; font-size: 14px; flex: none; }
   .row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid #14213d10; font-size: 13px; }
@@ -61,22 +63,26 @@
   .slider label { flex: 1; font-size: 13px; } .slider input { width: 140px; } .slider b { width: 64px; text-align: right; }
   .seg { display: flex; gap: 3px; } .seg button { padding: 5px 9px; border-radius: 8px; background: #e8eef7; font-weight: 700; font-size: 12px; } .seg button.on { background: var(--ink); color: #fff; }
   canvas.chart { width: 100%; height: 120px; display: block; background: #f3f6fb; border-radius: 8px; }
-  #toasts { position: fixed; left: max(8px, env(safe-area-inset-left)); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 66px); display: flex; flex-direction: column-reverse; gap: 4px; pointer-events: none; max-width: min(380px, 70vw); }
+  #toasts { position: fixed; left: max(8px, env(safe-area-inset-left)); bottom: var(--bot2); display: flex; flex-direction: column-reverse; gap: 4px; pointer-events: none; max-width: min(380px, 70vw); }
   .toast { padding: 6px 10px; font-size: 12.5px; font-weight: 600; animation: tin .25s; } .toast.bad { border-left: 4px solid var(--red); } .toast.good { border-left: 4px solid var(--green); }
   @keyframes tin { from { transform: translateX(-20px); opacity: 0; } }
-  #zoom { position: fixed; right: max(6px, env(safe-area-inset-right)); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 66px); display: flex; flex-direction: column; gap: 4px; }
+  #zoom { position: fixed; right: max(6px, env(safe-area-inset-right)); bottom: var(--bot2); display: flex; flex-direction: column; gap: 4px; }
+  #zoom button.on { background: #14213d; color: #fff; }
+  #ov { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #zoom button { width: 40px; height: 40px; border-radius: 12px; font-size: 20px; font-weight: 800; }
   #menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(#14305ecc, #0a1a3add); z-index: 10; }
   #menu .card { padding: 22px 24px; width: min(440px, 92vw); text-align: center; }
   #menu h1 { margin: 0; font-size: 34px; letter-spacing: -.5px; } #menu p { margin: 8px 0 14px; opacity: .8; }
   #menu .btn { display: block; width: 100%; margin: 7px 0; padding: 12px; font-size: 15px; }
   .hide { display: none !important; }
-  @media (max-height: 460px) { #tools button { height: 46px; min-width: 50px; font-size: 18px; } #tools button small { font-size: 9.5px; } .chip { min-height: 36px; padding: 3px 8px; } #insp, #prev { top: 50px; max-height: calc(100vh - 116px); } #hint { top: 50px; } #sub { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 58px); } #toasts, #zoom { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 58px); } }
-  @media (max-width: 640px) and (orientation: portrait) { #wxC small, #guestC small, #starC small, #dateC small { display: none; } .chip { padding: 3px 7px; min-height: 34px; } .chip b { font-size: 13px; } #speed button { width: 30px; font-size: 12px; } #top { gap: 4px; } #hint { top: calc(max(6px, env(safe-area-inset-top)) + 88px); font-size: 12px; } #insp, #prev { top: auto; bottom: calc(max(6px, env(safe-area-inset-bottom)) + 66px); max-height: 50vh; } }
+  @media (max-height: 460px) { #tools button { height: 46px; min-width: 50px; font-size: 18px; } #tools button small { font-size: 9.5px; } .chip { min-height: 36px; padding: 3px 8px; } #insp, #prev { top: 50px; right: calc(max(6px, env(safe-area-inset-right)) + 46px); max-height: calc(100vh - 56px - var(--bot2)); } #hint { top: 50px; } #zoom { gap: 3px; bottom: var(--bot); } #zoom button { width: 38px; height: 34px; font-size: 17px; } }
+  @media (max-width: 640px) and (orientation: portrait) { #wxC small, #guestC small, #starC small, #dateC small { display: none; } .chip { padding: 3px 7px; min-height: 34px; } .chip b { font-size: 13px; } #speed button { width: 30px; font-size: 12px; } #top { gap: 4px; } #hint { top: calc(max(6px, env(safe-area-inset-top)) + 88px); font-size: 12px; } #insp, #prev { top: auto; right: 6px; left: 6px; width: auto; bottom: var(--bot2); max-height: min(48vh, calc(100vh - 100px - var(--bot2))); } }
+  @media (max-width: 640px), (max-height: 460px) { #insp, #prev { padding: 9px 12px; } #insp h3, #prev h3 { font-size: 15px; } #insp .row, #prev .row { padding: 2px 0; font-size: 12.5px; } #insp .btns, #prev .btns { margin-top: 6px; } }
+  @media (max-width: 640px), (max-height: 460px) { body:has(#insp.on) #zoom, body:has(#prev.on) #zoom, body:has(#insp.on) #toasts, body:has(#prev.on) #toasts { display: none; } #toasts { max-width: calc(100vw - 70px); } }
 </style>
 </head>
 <body>
-<canvas id="map"></canvas>
+<canvas id="map"></canvas><canvas id="ov"></canvas>
 <div id="top">
   <div class="chip card" id="cashC"><b id="cash">$0</b><small id="loanT">no loan</small></div>
   <div class="chip card" id="dateC"><b id="date"></b><small id="dateS"></small></div>
@@ -103,7 +109,7 @@
 <div id="prev" class="card"></div>
 <div id="panel" class="card"></div>
 <div id="toasts"></div>
-<div id="zoom"><button class="card" id="zin">+</button><button class="card" id="zout">−</button></div>
+<div id="zoom"><button class="card" id="slopeBtn" title="Slope map: green easy · blue intermediate · black advanced · purple expert · red cliff">📐</button><button class="card" id="rotL" title="Rotate">⟲</button><button class="card" id="rotR" title="Rotate">⟳</button><button class="card" id="zin">+</button><button class="card" id="zout">−</button></div>
 <div id="menu">
   <div class="card">
     <h1>🏔️ Summit Tycoon</h1>
@@ -111,12 +117,14 @@
     <button class="btn pri hide" id="contBtn">Continue</button>
     <button class="btn" id="newBtn">New mountain <small class="muted">(career, $10M to start)</small></button>
     <button class="btn" id="sandBtn">Sandbox <small class="muted">(build anything for free)</small></button>
-    <p class="muted" style="margin-top:12px">Drag to pan · pinch or scroll to zoom · two fingers pan while drawing</p>
+    <p class="muted" style="margin-top:12px">Drag to pan · pinch or scroll to zoom · twist two fingers (or right-drag) to rotate · 📐 shows slope steepness</p>
   </div>
 </div>
-<script src="js/world.js?v=3"></script>
-<script src="js/sim.js?v=3"></script>
-<script src="js/ui.js?v=3"></script>
+<script type="module">
+import * as THREE from "../powder-rush/three.module.min.js";
+window.THREE = THREE;
+for (const f of ["world", "sim", "render3d", "ui"]) await new Promise((ok, bad) => { const s = document.createElement("script"); s.src = `js/${f}.js?v=5`; s.onload = ok; s.onerror = () => bad(new Error("failed to load " + f)); document.body.append(s); });
+</script>
 <script>
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>

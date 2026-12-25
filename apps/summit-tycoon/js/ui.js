@@ -1,21 +1,12 @@
 "use strict";
-// ---------- canvas + camera ----------
-const cv = $("map"), ctx = cv.getContext("2d");
+// ---------- overlay canvas (labels, weather) over the 3D view ----------
+const ov = $("ov"), ctx = ov.getContext("2d"), cv = $("map");
 let W = 0, Hh = 0, DPR = 1;
-const cam = { x: MW / 2, y: MH * 0.62, z: 0.5 };
-function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; Hh = innerHeight; cv.width = W * DPR; cv.height = Hh * DPR; clampCam(); }
+function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; Hh = innerHeight; ov.width = W * DPR; ov.height = Hh * DPR; R3.resize(); }
 addEventListener("resize", resize);
-const zMin = () => Math.max(W / MW, (Hh - 150) / MH);
-function clampCam() {
-  if (!isFinite(cam.z)) cam.z = 0.6; if (!isFinite(cam.x)) cam.x = MW / 2; if (!isFinite(cam.y)) cam.y = MH / 2;
-  cam.z = clamp(cam.z, zMin(), 5); const hw = W / 2 / cam.z, hh = Hh / 2 / cam.z;
-  const top = 70 / cam.z, bot = 80 / cam.z;   // room so the edges can be scrolled out from under the HUD and toolbar
-  cam.x = clamp(cam.x, Math.min(hw, MW / 2), Math.max(MW - hw, MW / 2)); cam.y = clamp(cam.y, hh - top, MH - hh + bot);
-}
-const toWorld = (sx, sy) => ({ x: (sx - W / 2) / cam.z + cam.x, y: (sy - Hh / 2) / cam.z + cam.y });
-const toScreen = (x, y) => ({ x: (x - cam.x) * cam.z + W / 2, y: (y - cam.y) * cam.z + Hh / 2 });
-function zoomAt(sx, sy, f) { if (!isFinite(f) || f <= 0) return; const a = toWorld(sx, sy); cam.z = clamp(cam.z * f, zMin(), 5); const b = toWorld(sx, sy); cam.x += a.x - b.x; cam.y += a.y - b.y; clampCam(); }
-
+const toWorld = (sx, sy) => { const p = R3.pick(sx, sy); return p && p.inMap ? { x: p.x, y: p.y } : null; };
+const toScreen = (x, y, h) => R3.proj(x, y, h);
+const snapR = () => clamp(R3.dist / 22, 28, 120);
 // ---------- tools ----------
 const tool = { mode: "select", type: null, pts: null, a: null, b: null, pos: null, pending: null, drawing: false };
 let sel = null, speed = 1, treesDirty = false;
@@ -24,83 +15,109 @@ function setTool(m, type) {
   tool.mode = m; tool.type = type || null; subMini = false; tool.pts = null; tool.a = tool.b = tool.pos = null; tool.pending = null; tool.drawing = false;
   document.querySelectorAll("#tools [data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === m));
   $("prev").classList.remove("on"); renderSub(); if (m !== "select") closeInsp(); updateHint();
+  R3.setOverlay(m === "trail" || slopeView); R3.setMarkers(m === "trail" || m === "lift" ? m : null); R3.setPreview(null);
 }
 let subMini = false;
+// keep pop-ups, toasts and zoom buttons stacked above the toolbar and the build menu, whatever their real heights
+function layoutVars() {
+  const r = document.documentElement.style, tb = $("tools").getBoundingClientRect(), sub = $("sub");
+  r.setProperty("--bot", Math.round(innerHeight - tb.top + 6) + "px");
+  r.setProperty("--bot2", Math.round(innerHeight - (sub.classList.contains("on") ? sub.getBoundingClientRect().top : tb.top) + 6) + "px");
+}
+addEventListener("resize", () => requestAnimationFrame(layoutVars));
 function renderSub() {
   const s = $("sub"); s.innerHTML = ""; s.classList.toggle("on", tool.mode === "lift" || tool.mode === "bld"); s.classList.toggle("mini", subMini);
-  const cat = tool.mode === "lift" ? LT : tool.mode === "bld" ? BT : null; if (!cat) return;
-  if (subMini) { const T = cat[tool.type], b = document.createElement("button"); b.className = "on"; b.innerHTML = `<span class="i">${T.icon}</span><b>${T.name} ▴</b><small>tap to change</small>`; b.onclick = () => { subMini = false; renderSub(); }; s.appendChild(b); return; }
+  const cat = tool.mode === "lift" ? LT : tool.mode === "bld" ? BT : null; if (!cat) { layoutVars(); return; }
+  if (subMini) { const T = cat[tool.type], b = document.createElement("button"); b.className = "on"; b.innerHTML = `<span class="i">${T.icon}</span><b>${T.name} ▴</b><small>tap to change</small>`; b.onclick = () => { subMini = false; renderSub(); }; s.appendChild(b); layoutVars(); return; }
   for (const [k, T] of Object.entries(cat)) { if (k === "lodge") continue;
     const b = document.createElement("button"); b.className = (tool.type === k ? "on " : "") + (!G.sandbox && G.cash + 4e6 < T.cost ? "na" : "");
     b.innerHTML = `<span class="i">${T.icon}</span><b>${T.name}</b><small>${G.sandbox ? "free" : fmt$(T.cost) + (T.perM ? " + " + fmt$(T.perM) + "/m" : "")}</small>`;
     b.onclick = () => { tool.type = k; tool.a = tool.b = tool.pos = null; tool.pending = null; subMini = true; $("prev").classList.remove("on"); renderSub(); updateHint(); toast(T.icon + " " + T.info); };
     s.appendChild(b); }
+  layoutVars();
 }
 document.querySelectorAll("#tools [data-tool]").forEach(b => b.onclick = () => setTool(tool.mode === b.dataset.tool && b.dataset.tool !== "select" ? "select" : b.dataset.tool, b.dataset.tool === "lift" ? "double" : b.dataset.tool === "bld" ? "rental" : null));
 document.querySelectorAll("#tools [data-panel]").forEach(b => b.onclick = () => openPanel(b.dataset.panel));
 document.querySelectorAll("#speed button").forEach(b => b.onclick = () => setSpeed(+b.dataset.sp));
 function setSpeed(s) { speed = s; document.querySelectorAll("#speed button").forEach(b => b.classList.toggle("on", +b.dataset.sp === s)); }
-$("zin").onclick = () => zoomAt(W / 2, Hh / 2, 1.4); $("zout").onclick = () => zoomAt(W / 2, Hh / 2, 1 / 1.4);
+$("zin").onclick = () => R3.zoomBy(1 / 1.5, W / 2, Hh / 2); $("zout").onclick = () => R3.zoomBy(1.5, W / 2, Hh / 2);
+$("rotL").onclick = () => R3.rotateBy(-Math.PI / 6); $("rotR").onclick = () => R3.rotateBy(Math.PI / 6);
+$("slopeBtn").onclick = () => { slopeView = !slopeView; $("slopeBtn").classList.toggle("on", slopeView); R3.setOverlay(slopeView || tool.mode === "trail"); };
+let slopeView = false;
 
 // snapping: trails start at lift tops / other trails and finish at lift bottoms / the lodge / other trails
 function snapStart(p) {
-  let best = null, bd = 44 / Math.max(0.6, cam.z) + 10;
+  let best = null, bd = snapR();
   for (const L of G.lifts) { const d = Math.hypot(L.b.x - p.x, L.b.y - p.y); if (d < bd) { bd = d; best = { x: L.b.x + (p.x - L.b.x) * 0.2, y: L.b.y + (p.y - L.b.y) * 0.2 }; } }
-  if (!best) for (const t of G.trails) { const n = nearestOn(t.pts, t.cum, p.x, p.y); if (n.d < 18) { best = posAt(t.pts, t.cum, n.s); best = { x: best.x, y: best.y }; } }
+  if (!best) for (const t of G.trails) { const n = nearestOn(t.pts, t.cum, p.x, p.y); if (n.d < snapR() * 0.5) { best = posAt(t.pts, t.cum, n.s); best = { x: best.x, y: best.y }; } }
   return best || p;
 }
 function snapEnd(p) {
-  let best = null, bd = 44 / Math.max(0.6, cam.z) + 10; const lo = lodge();
+  let best = null, bd = snapR(); const lo = lodge();
   for (const L of G.lifts) { const d = Math.hypot(L.a.x - p.x, L.a.y - p.y); if (d < bd) { bd = d; best = { x: L.a.x, y: L.a.y + 8 }; } }
-  if (lo && Math.hypot(lo.x - p.x, lo.y - p.y) < 80) best = { x: lo.x + clamp(p.x - lo.x, -20, 20), y: lo.y - 30 };
-  if (!best) for (const t of G.trails) { const n = nearestOn(t.pts, t.cum, p.x, p.y); if (n.d < 18) { const q = posAt(t.pts, t.cum, n.s); best = { x: q.x, y: q.y }; } }
+  if (lo && Math.hypot(lo.x - p.x, lo.y - p.y) < 60 + snapR()) best = { x: lo.x + clamp(p.x - lo.x, -20, 20), y: lo.y - 30 };
+  if (!best) for (const t of G.trails) { const n = nearestOn(t.pts, t.cum, p.x, p.y); if (n.d < snapR() * 0.5) { const q = posAt(t.pts, t.cum, n.s); best = { x: q.x, y: q.y }; } }
   return best || p;
 }
 
 // ---------- input ----------
-const ptrs = new Map(); let pinch = null, panning = null, downAt = null;
+// one finger: pan (select tool) or draw/place (build tools) · two fingers: pan, pinch zoom, twist to rotate
+// mouse: left as above, right-drag rotates and tilts, wheel zooms
+const ptrs = new Map(); let pinch = null, panning = false, rotating = null, downAt = null;
+function twoInfo() { const [a, b] = [...ptrs.values()]; return { d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, ang: Math.atan2(b.y - a.y, b.x - a.x) }; }
 cv.addEventListener("pointerdown", e => {
   cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; tool.drawing = false; if (tool.mode === "trail" && !tool.pending) tool.pts = null; panning = null; return; }
+  if (ptrs.size === 2) { pinch = twoInfo(); R3.panStart(pinch.cx, pinch.cy); tool.drawing = false; if (tool.mode === "trail" && !tool.pending) { tool.pts = null; R3.setPreview(null); } panning = false; return; }
   if (ptrs.size > 2) return;
   downAt = { x: e.clientX, y: e.clientY, t: performance.now() };
+  if (e.button === 2 || e.button === 1) { rotating = { x: e.clientX, y: e.clientY }; return; }
+  if (!subMini && (tool.mode === "lift" || tool.mode === "bld")) { subMini = true; renderSub(); }
   const w = toWorld(e.clientX, e.clientY);
-  if (!subMini && (tool.mode === "lift" || tool.mode === "bld") && e.button === 0) { subMini = true; renderSub(); }
-  if (e.button === 1 || e.button === 2 || tool.mode === "select") { panning = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; return; }
+  if (tool.mode === "select" || !w) { panning = true; R3.panStart(e.clientX, e.clientY); return; }
   if (tool.mode === "trail") { tool.pending = null; $("prev").classList.remove("on"); tool.pts = [snapStart(w)]; tool.drawing = true; }
   else if (tool.mode === "lift") { if (tool.a && !tool.b && tool.await) { tool.b = w; tool.drawing = true; } else { tool.pending = null; $("prev").classList.remove("on"); tool.a = w; tool.b = null; tool.drawing = true; tool.await = false; } }
   else if (tool.mode === "bld") { tool.pos = w; tool.drawing = true; tool.pending = null; $("prev").classList.remove("on"); }
+  updatePreview();
 });
 cv.addEventListener("pointermove", e => {
-  if (!ptrs.has(e.pointerId)) { if (tool.mode === "bld" && !tool.pending && e.pointerType === "mouse") tool.pos = toWorld(e.clientX, e.clientY); return; }
+  if (!ptrs.has(e.pointerId)) { if (tool.mode === "bld" && !tool.pending && e.pointerType === "mouse") { const w = toWorld(e.clientX, e.clientY); if (w) { tool.pos = w; updatePreview(); } } return; }
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pinch && ptrs.size >= 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-    zoomAt(cx, cy, Math.max(10, d) / pinch.d); cam.x -= (cx - pinch.cx) / cam.z; cam.y -= (cy - pinch.cy) / cam.z; clampCam(); pinch = { d, cx, cy }; pinch.d = Math.max(10, d); return; }
-  if (panning) { cam.x = panning.cx - (e.clientX - panning.x) / cam.z; cam.y = panning.cy - (e.clientY - panning.y) / cam.z; clampCam(); return; }
-  if (!tool.drawing) return; const w = toWorld(e.clientX, e.clientY);
-  if (tool.mode === "trail" && tool.pts) { const l = tool.pts[tool.pts.length - 1]; if (Math.hypot(w.x - l.x, w.y - l.y) > 6) tool.pts.push(w); }
+  if (pinch && ptrs.size >= 2) { const n = twoInfo(); R3.panMove(n.cx, n.cy); R3.zoomBy(pinch.d / n.d); let da = n.ang - pinch.ang; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; if (Math.abs(da) < 0.5) R3.rotateBy(-da); pinch = n; R3.panStart(n.cx, n.cy); return; }
+  if (rotating) { R3.rotateBy(-(e.clientX - rotating.x) * 0.006); R3.tiltBy((e.clientY - rotating.y) * 0.003); rotating = { x: e.clientX, y: e.clientY }; return; }
+  if (panning) { R3.panMove(e.clientX, e.clientY); return; }
+  if (!tool.drawing) return; const w = toWorld(e.clientX, e.clientY); if (!w) return;
+  if (tool.mode === "trail" && tool.pts) { const l = tool.pts[tool.pts.length - 1]; if (Math.hypot(w.x - l.x, w.y - l.y) > Math.max(5, R3.dist / 160)) tool.pts.push(w); }
   else if (tool.mode === "lift") tool.b = w; else if (tool.mode === "bld") tool.pos = w;
+  updatePreview();
 });
 function pointerUp(e) {
   if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId);
-  if (pinch) { if (ptrs.size < 2) pinch = null; panning = null; return; }
-  const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 99; const w = toWorld(e.clientX, e.clientY);
-  if (panning) { panning = null; if (moved < 7 && e.button === 0) clickSelect(e.clientX, e.clientY); return; }
+  if (pinch) { if (ptrs.size < 2) pinch = null; panning = false; if (ptrs.size === 1) { const [q] = [...ptrs.values()]; panning = tool.mode === "select"; R3.panStart(q.x, q.y); } return; }
+  if (rotating) { rotating = null; return; }
+  const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 99;
+  if (panning) { panning = false; if (moved < 7) clickSelect(e.clientX, e.clientY); return; }
   if (!tool.drawing) return; tool.drawing = false;
   if (tool.mode === "trail") {
-    if (!tool.pts || tool.pts.length < 4) { tool.pts = null; if (moved < 7) clickSelect(e.clientX, e.clientY, true); return; }
+    if (!tool.pts || tool.pts.length < 3) { tool.pts = null; R3.setPreview(null); if (moved < 7) clickSelect(e.clientX, e.clientY); return; }
     tool.pts[tool.pts.length - 1] = snapEnd(tool.pts[tool.pts.length - 1]); showTrailPreview();
   } else if (tool.mode === "lift") {
     if (!tool.b || Math.hypot(tool.b.x - tool.a.x, tool.b.y - tool.a.y) < 20) { tool.b = null; tool.await = true; updateHint("Now tap where the top of the lift should go"); return; }
     tool.await = false; showLiftPreview();
-  } else if (tool.mode === "bld") { tool.pos = w; showBldPreview(); }
+  } else if (tool.mode === "bld") { const w = toWorld(e.clientX, e.clientY); if (w) tool.pos = w; showBldPreview(); }
+  updatePreview();
+}
+function updatePreview() {
+  if (tool.mode === "trail") R3.setPreview("trail", tool.pending ? tool.pending.pts : tool.pts);
+  else if (tool.mode === "lift" && tool.a) R3.setPreview("lift", [tool.a, tool.b || tool.a], !(tool.b && liftStats(tool.type, tool.a, tool.b).err));
+  else if (tool.mode === "bld" && tool.pos) R3.setPreview("bld", { type: tool.type, x: tool.pos.x, y: tool.pos.y }, !bldOK(tool.type, tool.pos.x, tool.pos.y));
+  else R3.setPreview(null);
 }
 cv.addEventListener("pointerup", pointerUp); cv.addEventListener("pointercancel", pointerUp);
 cv.addEventListener("contextmenu", e => e.preventDefault());
-cv.addEventListener("wheel", e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+cv.addEventListener("wheel", e => { e.preventDefault(); R3.zoomBy(Math.exp(e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
 addEventListener("keydown", e => {
   if (e.key === " ") { setSpeed(speed ? 0 : 1); e.preventDefault(); } if (e.key === "Escape") { setTool("select"); closeInsp(); closePanel(); }
-  if (e.key >= "1" && e.key <= "3") setSpeed(+e.key);
+  if (e.key >= "1" && e.key <= "3") setSpeed(+e.key); if (e.key === "q") R3.rotateBy(-0.3); if (e.key === "e") R3.rotateBy(0.3);
 });
 
 // ---------- previews ----------
@@ -112,7 +129,7 @@ function previewCard(title, rows, err, cost, onBuild) {
     `<div class="btns"><button class="btn pri" data-a="build" ${err || !afford ? "disabled" : ""}>Build ${fmt$(cost)}</button><button class="btn" data-a="cancel">Cancel</button></div>` +
     (tool.mode === "trail" ? `<p class="muted">Draw again to replace this line. Difficulty comes from the steepest 60 m stretch.</p>` : tool.mode === "lift" ? `<p class="muted">Drag again to move it. Guests can walk ${WALK_R} m from the lodge to a lift.</p>` : "");
   p.classList.add("on");
-  p.onclick = ev => { const a = ev.target.dataset.a; if (a === "cancel") { tool.pending = null; tool.pts = null; tool.a = tool.b = tool.pos = null; p.classList.remove("on"); } if (a === "build") { onBuild(); p.classList.remove("on"); renderSub(); updateHint(); } };
+  p.onclick = ev => { const a = ev.target.dataset.a; if (a === "cancel") { tool.pending = null; tool.pts = null; tool.a = tool.b = tool.pos = null; p.classList.remove("on"); R3.setPreview(null); } if (a === "build") { onBuild(); p.classList.remove("on"); renderSub(); updateHint(); R3.setPreview(null); R3.setMarkers(tool.mode === "trail" || tool.mode === "lift" ? tool.mode : null); } };
 }
 function showTrailPreview() {
   const s = trailStats(tool.pts); tool.pending = s; const D = DIFF[s.diff] || DIFF[0];
@@ -133,15 +150,16 @@ function showBldPreview() {
 
 // ---------- selection + inspector ----------
 function clickSelect(sx, sy) {
-  const w = toWorld(sx, sy), r = 14 / cam.z; let best = null, bd = r;
-  if (cam.z > 1.2) for (const g of guests) if (g.st !== "gone" && g.st !== "in") { const d = Math.hypot(g.x - w.x, g.y - w.y); if (d < bd * 0.6) { bd = d; best = g; } }
-  if (!best) for (const b of G.blds) { const s = BT[b.type].size / 2 + 4 / cam.z; if (Math.abs(b.x - w.x) < s && Math.abs(b.y - w.y) < s) { best = b; bd = 0; } }
-  if (!best) for (const L of G.lifts) { const d = segDist(w.x, w.y, L.a, L.b); if (d < bd) { bd = d; best = L; } }
-  if (!best) for (const t of G.trails) { const n = nearestOn(t.pts, t.cum, w.x, w.y); if (n.d < Math.max(bd, t.w / 2)) { bd = n.d; best = t; } }
+  let best = null, bd = 26;
+  const near = (x, y, h) => { const p = toScreen(x, y, h); return p.ok ? Math.hypot(p.x - sx, p.y - sy) : 1e9; };
+  if (R3.dist < 900) for (const g of guests) if (g.st !== "gone" && g.st !== "in" && g.st !== "lift") { const d = near(g.x, g.y); if (d < bd * 0.6) { bd = d; best = g; } }
+  if (!best) for (const b of G.blds) { const d = Math.min(near(b.x, b.y), near(b.x, b.y, H(b.x, b.y) + BT[b.type].size * 0.6)); if (d < Math.max(bd, 40)) { bd = d; best = b; } }
+  if (!best) for (const L of G.lifts) for (let k = 0; k <= 20; k++) { const d = near(lerp(L.a.x, L.b.x, k / 20), lerp(L.a.y, L.b.y, k / 20), Math.max(H(lerp(L.a.x, L.b.x, k / 20), lerp(L.a.y, L.b.y, k / 20)) + 8, 0)); if (d < bd) { bd = d; best = L; } }
+  if (!best) for (const t of G.trails) for (let i = 0; i < t.pts.length; i += 3) { const d = near(t.pts[i].x, t.pts[i].y); if (d < bd) { bd = d; best = t; } }
   if (best) select(best); else closeInsp();
 }
-function select(o) { sel = o; renderInsp(); }
-function closeInsp() { sel = null; $("insp").classList.remove("on"); }
+function select(o) { sel = o; renderInsp(); R3.refresh(); }
+function closeInsp() { if (sel) R3.refresh(); sel = null; $("insp").classList.remove("on"); }
 const row = (a, b) => `<div class="row"><span>${a}</span><span>${b}</span></div>`;
 const bar = (v, c) => `<div class="bar"><i style="width:${Math.round(clamp(v, 0, 1) * 100)}%;background:${c || (v > 0.66 ? "var(--green)" : v > 0.33 ? "var(--gold)" : "var(--red)")}"></i></div>`;
 function renderInsp() {
@@ -248,12 +266,12 @@ function renderPanel() {
       `<div class="btns"><button class="btn" data-p="help">How to play</button><button class="btn" data-p="save">Save now</button><button class="btn bad" data-p="new">New mountain</button></div>` +
       `<h4>How to play</h4><div class="muted" style="font-size:13px;line-height:1.5">` +
       `<p><b>1. Lifts.</b> Pick a lift type, then drag from the bottom to the top (or tap twice). Guests walk up to ${WALK_R} m from the lodge to reach a lift, so build the first one close.</p>` +
-      `<p><b>2. Trails.</b> Draw a line from a lift top down the hill. End it at the lodge, at another lift's bottom, or on another trail. Difficulty is set by the steepest pitch: ● under 26%, ■ under 44%, ◆ under 68%, ◆◆ steeper.</p>` +
+      `<p><b>2. Trails.</b> Draw a line from a lift top down the hill. End it at the lodge, at another lift's bottom, or on another trail. While drawing, the ground is tinted by steepness and your line is coloured bit by bit, so you can see where it gets hard: green ● under 26%, blue ■ under 44%, black ◆ under 68%, purple ◆◆ steeper, red = cliff. Small uphill bits are fine (skiers skate them); tap 📐 any time to see the slope map.</p>` +
       `<p><b>3. Guests</b> read your trail map. Beginners only ski greens, and nobody takes a trail that strands them above their level. Check each trail's “Way home”.</p>` +
       `<p><b>4. Services.</b> Guests without gear need a Rental Shop. First-timers want a Ski School. Hungry, cold or desperate guests look for cafés and toilets next to the trails they ski.</p>` +
       `<p><b>5. Snow.</b> Low trails melt in warm spells. Snow guns make snow on cold nights; snowcats from a Groomer Garage smooth trails overnight. Ungroomed blacks grow moguls (experts love them).</p>` +
       `<p><b>6. Money.</b> Set prices in Finance. Weekends and holidays (Christmas, mid-February) are busy. Season passes sell before each new season based on your reputation.</p>` +
-      `<p>Keys: space pauses, 1–3 set speed, Esc cancels.</p></div>`;
+      `<p><b>View.</b> Drag to pan, pinch or scroll to zoom, twist two fingers or right-drag to rotate (or ⟲ ⟳). Zoom right in to watch chairs and skiers.</p><p>Keys: space pauses, 1–3 set speed, Q/E rotate, Esc cancels.</p></div>`;
   } else if (panelTab === "report") {
     const r = G.lastReport; if (!r) return closePanel();
     h = head("📰 " + r.date) + row("Guests", r.guests + (r.turned ? " (" + r.turned + " turned away)" : "")) + row("Happiness", Math.round(r.happy * 100) + "%" + bar(r.happy)) + row("Average lift wait", r.wait.toFixed(1) + " min") + row("Injuries", r.inj) +
@@ -288,7 +306,7 @@ function drawCharts() {
 }
 
 // ---------- toasts, HUD, hints ----------
-function toast(msg, kind = "") { const t = document.createElement("div"); t.className = "toast card " + kind; t.textContent = msg; const box = $("toasts"); box.prepend(t); while (box.children.length > 5) box.lastChild.remove(); setTimeout(() => t.remove(), 6500); }
+function toast(msg, kind = "") { const t = document.createElement("div"); t.className = "toast card " + kind; t.textContent = msg; const box = $("toasts"); box.prepend(t); const cap = Math.min(innerWidth, innerHeight) < 500 ? 3 : 5; while (box.children.length > cap) box.lastChild.remove(); setTimeout(() => t.remove(), 6500); }
 function updateHud() {
   $("cash").textContent = G.sandbox ? "∞" : fmt$(G.cash); $("cash").className = G.cash < 0 ? "neg" : ""; $("loanT").textContent = G.sandbox ? "sandbox: building is free" : G.loan ? "loan " + fmt$(G.loan) : "no loan";
   $("date").textContent = timeStr(G.min); $("dateS").textContent = dateStr(G.day) + " · Y" + G.year + (isHoliday(G.day) ? " 🎉" : isWeekend(G.day) ? " · weekend" : "");
@@ -308,76 +326,26 @@ function updateHint(force) {
   else h.textContent = "";
 }
 
-// ---------- drawing ----------
-const flakes = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), s: rnd(0.6, 1.6) }));
+// ---------- overlay: names, warnings, weather ----------
+const flakes = Array.from({ length: 120 }, () => ({ x: Math.random(), y: Math.random(), s: rnd(0.6, 1.8) }));
 let clock = 0;
-function draw() {
-  const z = cam.z; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = "#cfdbea"; ctx.fillRect(0, 0, W, Hh);
-  ctx.setTransform(z * DPR, 0, 0, z * DPR, (W / 2 - cam.x * z) * DPR, (Hh / 2 - cam.y * z) * DPR);
-  ctx.imageSmoothingEnabled = true; ctx.drawImage(terrC, 0, 0, MW, MH);
-  const px = 1 / z; ctx.lineJoin = ctx.lineCap = "round";
-  // trail corridors, then the trail lines over them
-  for (const t of G.trails) { ctx.beginPath(); t.pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
-    const c = trailCond(t); ctx.strokeStyle = t.build > 0 ? "rgba(230,236,246,0.8)" : c.d < 20 ? "rgba(190,175,150,0.9)" : t.groomOn && t.groom > 0.5 ? "#fbfdff" : "#eef3fb"; ctx.lineWidth = t.w; ctx.stroke(); }
-  ctx.drawImage(treeC, 0, 0, MW, MH);
-  for (const t of G.trails) {
-    ctx.beginPath(); t.pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); const open = trailOpen(t);
-    if (sel === t) { ctx.strokeStyle = "rgba(255,200,0,0.55)"; ctx.lineWidth = t.w + 8 * px; ctx.stroke(); }
-    ctx.strokeStyle = t.build > 0 ? "#f08a24" : DIFF[t.diff].c; ctx.globalAlpha = open || t.build > 0 ? 0.95 : 0.4; ctx.lineWidth = Math.max(2.4 * px, 2.2); ctx.setLineDash(t.build > 0 || !open ? [8 * px, 6 * px] : t.diff === 3 ? [14 * px, 4 * px] : []); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    if (t.cannons > 0 && z > 0.8) { ctx.fillStyle = "#5aa0ff"; const step = 40 / t.cannons; for (let s = 10; s < t.len; s += step) { const q = posAt(t.pts, t.cum, s); ctx.fillRect(q.x - q.dy * t.w * 0.55 - 1.2, q.y + q.dx * t.w * 0.55 - 1.2, 2.4, 2.4); } }
+function drawOverlay() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, Hh);
+  const far = R3.dist > 3200;
+  if (!far) {
+    for (const t of G.trails) { const q = posAt(t.pts, t.cum, t.len * 0.3), s = toScreen(q.x, q.y, H(q.x, q.y) + 6); if (!s.ok || s.x < -60 || s.y < -20 || s.x > W + 60 || s.y > Hh + 20) continue;
+      drawLabel(s, DIFF[t.diff].sym + " " + t.name + (t.build > 0 ? " 🚧 " + hrsStr(t.build) : !trailOpen(t) ? " ⛔" : ""), t.build > 0 ? "#c06010" : DIFF[t.diff].c); }
+    for (const L of G.lifts) { const mx = lerp(L.a.x, L.b.x, 0.5), my = lerp(L.a.y, L.b.y, 0.5), s = toScreen(mx, my, H(mx, my) + 30); if (!s.ok) continue;
+      drawLabel(s, (L.broken ? "🛠️ " : L.hold ? "💨 " : "") + L.name + (L.build > 0 ? " 🚧 " + hrsStr(L.build) : L.queue.length > 15 ? " · " + L.queue.length + " in line" : ""), L.broken ? "#e0365a" : L.build > 0 ? "#c06010" : "#202634"); }
   }
-  // buildings
-  for (const b of G.blds) { const B = BT[b.type], s = B.size, h = s / 2;
-    ctx.fillStyle = "rgba(20,30,60,0.25)"; ctx.fillRect(b.x - h + 3, b.y - h + 3, s, s);
-    ctx.fillStyle = b.type === "parking" ? "#8a93a6" : b.build > 0 ? "#d9c7a0" : { lodge: "#8a4b2c", hotel: "#6b3c5c", restaurant: "#9c3b2a", cafe: "#a0622e", garage: "#5d6670", school: "#2f6e9c", rental: "#2b7a5c", toilets: "#56708a", aid: "#b8323c", patrol: "#b8323c" }[b.type];
-    roundRect(b.x - h, b.y - h, s, s, Math.min(4, s * 0.15)); ctx.fill();
-    if (b.type === "parking") { ctx.strokeStyle = "#fff8"; ctx.lineWidth = 0.6; for (let i = 1; i < 8; i++) { ctx.beginPath(); ctx.moveTo(b.x - h + i * s / 8, b.y - h + 4); ctx.lineTo(b.x - h + i * s / 8, b.y - 4); ctx.moveTo(b.x - h + i * s / 8, b.y + 4); ctx.lineTo(b.x - h + i * s / 8, b.y + h - 4); ctx.stroke(); } }
-    else { ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillRect(b.x - h + 2, b.y - h + 2, s - 4, s * 0.18); }
-    if (sel === b) { ctx.strokeStyle = "#ffc800"; ctx.lineWidth = 3 * px; ctx.strokeRect(b.x - h - 2 * px, b.y - h - 2 * px, s + 4 * px, s + 4 * px); }
-    const fs = Math.max(s * 0.55, 13 * px); ctx.font = fs + "px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(b.build > 0 ? "🚧" : B.icon, b.x, b.y + 1);
-    if (!b.served && b.build <= 0) { ctx.font = 12 * px + "px system-ui"; ctx.fillText("⚠️", b.x + h, b.y - h); }
-  }
-  // lifts
-  for (const L of G.lifts) {
-    const dx = L.b.x - L.a.x, dy = L.b.y - L.a.y, len = L.len, ux = dx / len, uy = dy / len, nx = -uy, ny = ux, T = LT[L.type], surf = L.type === "carpet" || L.type === "tbar";
-    if (sel === L) { ctx.strokeStyle = "rgba(255,200,0,0.6)"; ctx.lineWidth = 12 * px + 6; ctx.beginPath(); ctx.moveTo(L.a.x, L.a.y); ctx.lineTo(L.b.x, L.b.y); ctx.stroke(); }
-    ctx.strokeStyle = L.build > 0 ? "#f08a24" : L.broken ? "#e0365a" : "#202634"; ctx.lineWidth = Math.max(1.4 * px, 0.6); ctx.setLineDash(L.build > 0 ? [6 * px, 5 * px] : []);
-    const off = surf ? 0 : 2.2; for (const o of off ? [-off, off] : [0]) { ctx.beginPath(); ctx.moveTo(L.a.x + nx * o, L.a.y + ny * o); ctx.lineTo(L.b.x + nx * o, L.b.y + ny * o); ctx.stroke(); } ctx.setLineDash([]);
-    if (!surf && z > 0.45) { ctx.fillStyle = "#202634"; const n = Math.max(1, Math.round(len / 70)); for (let i = 1; i < n; i++) { const q = i / n; ctx.fillRect(L.a.x + dx * q - 1.8, L.a.y + dy * q - 1.8, 3.6, 3.6); } }
-    for (const [p, big] of [[L.a, 1], [L.b, 0.8]]) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(dy, dx)); ctx.fillStyle = L.build > 0 ? "#f0b070" : "#39404f"; const s = (L.type === "gondola" ? 13 : surf ? 6 : 9) * big; ctx.fillRect(-s * 0.7, -s / 2, s * 1.4, s); ctx.restore(); }
-    if (liftRunning(L) && z > 0.6) { const sp = L.type === "gondola" ? 45 : surf ? 14 : 22, ph = (clock * T.speed) % sp; ctx.fillStyle = L.type === "gondola" ? "#e0365a" : "#202634";
-      for (let s = ph; s < len; s += sp) { const q = s / len; ctx.fillRect(L.a.x + dx * q + nx * off - 1.3, L.a.y + dy * q + ny * off - 1.3, 2.6, 2.6); if (off) { const r = 1 - q; ctx.fillRect(L.a.x + dx * r - nx * off - 1.3, L.a.y + dy * r - ny * off - 1.3, 2.6, 2.6); } } }
-    if (L.broken || L.hold) { ctx.font = 16 * px + "px system-ui"; ctx.textAlign = "center"; ctx.fillText(L.broken ? "🛠️" : "💨", L.a.x + dx / 2, L.a.y + dy / 2); }
-  }
-  // guests
-  const gs = Math.max(2.2 * px, 1.6); const byC = [[], [], [], []];
-  for (const g of guests) { if (g.st === "gone" || g.st === "in") continue; let x = g.x, y = g.y;
-    if (g.st === "queue") { const L = g.lift, i = L.queue.indexOf(g), ux = (L.b.x - L.a.x) / L.len, uy = (L.b.y - L.a.y) / L.len; x = L.a.x - ux * (6 + Math.floor(i / 5) * 2.6) + uy * ((i % 5) - 2) * 2.6; y = L.a.y - uy * (6 + Math.floor(i / 5) * 2.6) - ux * ((i % 5) - 2) * 2.6; }
-    byC[g.skill].push(x, y); }
-  byC.forEach((a, k) => { ctx.fillStyle = SKC[k]; for (let i = 0; i < a.length; i += 2) ctx.fillRect(a[i] - gs / 2, a[i + 1] - gs / 2, gs, gs); });
-  if (sel && sel.st && sel.st !== "gone") { ctx.strokeStyle = "#ffc800"; ctx.lineWidth = 2 * px; ctx.beginPath(); ctx.arc(sel.x, sel.y, 7 * px, 0, 7); ctx.stroke(); }
-  // tool previews
-  if (tool.mode === "trail" && tool.pts && tool.pts.length > 1) { const pts = tool.pending ? tool.pending.pts : tool.pts; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
-    ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.lineWidth = 20; ctx.stroke(); ctx.strokeStyle = tool.pending ? (tool.pending.err ? "#e0365a" : DIFF[tool.pending.diff].c) : "#14213d"; ctx.lineWidth = 3 * px; ctx.setLineDash([10 * px, 6 * px]); ctx.stroke(); ctx.setLineDash([]); }
-  if (tool.mode === "lift" && tool.a) { const b = tool.b || tool.a; ctx.strokeStyle = tool.pending && tool.pending.err ? "#e0365a" : "#14213d"; ctx.lineWidth = 3 * px; ctx.setLineDash([10 * px, 6 * px]); ctx.beginPath(); ctx.moveTo(tool.a.x, tool.a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = "#14213d"; ctx.beginPath(); ctx.arc(tool.a.x, tool.a.y, 6 * px, 0, 7); ctx.fill(); if (tool.b) { const s = liftStats(tool.type, tool.a, tool.b); drawLabel(toScreen(b.x, b.y), fmtM(s.len) + " · +" + Math.round(s.rise) + " m", s.err ? "#e0365a" : "#14213d"); } }
-  if (tool.mode === "bld" && tool.pos) { const B = BT[tool.type], err = bldOK(tool.type, tool.pos.x, tool.pos.y); ctx.fillStyle = err ? "rgba(224,54,90,0.45)" : "rgba(23,160,93,0.45)"; ctx.fillRect(tool.pos.x - B.size / 2, tool.pos.y - B.size / 2, B.size, B.size); }
-  if (tool.mode === "lift" || tool.mode === "trail") { ctx.fillStyle = "rgba(255,200,0,0.9)"; for (const L of G.lifts) { const p = tool.mode === "trail" ? L.b : L.a; ctx.beginPath(); ctx.arc(p.x, p.y, 5 * px, 0, 7); ctx.fill(); } }
-  // labels in screen space
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (z > 0.55) { ctx.font = "700 11px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    for (const t of G.trails) { const q = posAt(t.pts, t.cum, t.len * 0.35), s = toScreen(q.x, q.y); if (s.x < -50 || s.y < -20 || s.x > W + 50 || s.y > Hh + 20) continue; drawLabel(s, DIFF[t.diff].sym + " " + t.name, DIFF[t.diff].c); }
-    for (const L of G.lifts) { const s = toScreen(lerp(L.a.x, L.b.x, 0.5), lerp(L.a.y, L.b.y, 0.5)); if (z > 0.8) drawLabel({ x: s.x, y: s.y - 14 }, L.name + (L.queue.length > 20 ? " · " + L.queue.length + " in line" : ""), "#202634"); } }
-  // weather + night
-  if (G.wx.type === "snow" || G.wx.type === "storm") { ctx.fillStyle = "rgba(255,255,255,0.85)"; const n = G.wx.type === "storm" ? 90 : 50; for (let i = 0; i < n; i++) { const f = flakes[i]; f.y = (f.y + 0.0016 * f.s * (G.wx.type === "storm" ? 2 : 1)) % 1; f.x = (f.x + (G.wx.type === "storm" ? 0.003 : 0.0004)) % 1; ctx.fillRect(f.x * W, f.y * Hh, 2 * f.s, 2 * f.s); } }
-  if (G.wx.type === "fog" || G.wx.type === "storm") { ctx.fillStyle = "rgba(235,240,248,0.22)"; ctx.fillRect(0, 0, W, Hh); }
-  const dusk = clamp((G.min - 990) / 50, 0, 1) * 0.45 + clamp((450 - G.min) / 30, 0, 1) * 0.12; if (dusk > 0) { ctx.fillStyle = `rgba(16,24,64,${dusk})`; ctx.fillRect(0, 0, W, Hh); }
+  if (tool.mode === "lift" && tool.a && tool.b) { const s = liftStats(tool.type, tool.a, tool.b), p = toScreen(tool.b.x, tool.b.y, H(tool.b.x, tool.b.y) + 20); if (p.ok) drawLabel(p, fmtM(s.len) + " · +" + Math.round(s.rise) + " m" + (s.err ? " · " + s.err : ""), s.err ? "#e0365a" : "#14213d"); }
+  if (tool.mode === "trail" && tool.pts && tool.drawing) { const l = tool.pts[tool.pts.length - 1], p = toScreen(l.x, l.y, H(l.x, l.y) + 15); const s = trailStats(tool.pts); if (p.ok && s.len > 30) drawLabel(p, fmtM(s.len) + (s.err ? " · " + s.err : " · " + DIFF[s.diff].n), s.err ? "#e0365a" : DIFF[s.diff].c); }
+  if (G.wx.type === "snow" || G.wx.type === "storm") { ctx.fillStyle = "rgba(255,255,255,0.85)"; const n = G.wx.type === "storm" ? 120 : 60; for (let i = 0; i < n; i++) { const f = flakes[i]; f.y = (f.y + 0.0016 * f.s * (G.wx.type === "storm" ? 2 : 1)) % 1; f.x = (f.x + (G.wx.type === "storm" ? 0.003 : 0.0004)) % 1; ctx.fillRect(f.x * W, f.y * Hh, 2 * f.s, 2 * f.s); } }
 }
 function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 function drawLabel(s, text, col) {
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.font = "700 11px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; const w = ctx.measureText(text).width + 10;
-  ctx.fillStyle = "rgba(255,255,255,0.88)"; roundRect(s.x - w / 2, s.y - 9, w, 18, 6); ctx.fill(); ctx.fillStyle = col; ctx.fillText(text, s.x, s.y + 0.5);
-  ctx.setTransform(cam.z * DPR, 0, 0, cam.z * DPR, (W / 2 - cam.x * cam.z) * DPR, (Hh / 2 - cam.y * cam.z) * DPR);
+  ctx.font = "700 11.5px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; const w = ctx.measureText(text).width + 12;
+  ctx.fillStyle = "rgba(255,255,255,0.9)"; roundRect(s.x - w / 2, s.y - 10, w, 20, 7); ctx.fill(); ctx.fillStyle = col; ctx.fillText(text, s.x, s.y + 0.5);
 }
 
 // ---------- main loop ----------
@@ -390,10 +358,10 @@ function frame(now) {
     while (gdt > 0) { const d = Math.min(gdt, 20); tick(d); gdt -= d;
       const allGone = !guests.some(g => g.st !== "gone");
       if (G.min >= LEAVE_MIN + 20 && (allGone || G.min > LEAVE_MIN + 40)) { const r = endDay(); afterDay(r); break; } }
-    if (treesDirty) { treesDirty = false; restampClearing(); paintTrees(); }
+    if (treesDirty) { treesDirty = false; restampClearing(); R3.trees(); R3.snow(); }
     hudT -= rdt; if (hudT <= 0) { hudT = 0.25; updateHud(); }
     inspT -= rdt; if (inspT <= 0) { inspT = 0.5; if (sel) renderInsp(); if (panelTab === "resort") renderPanel(); }
-    draw();
+    R3.render(clock, rdt); drawOverlay();
   }
   requestAnimationFrame(frame);
 }
@@ -409,10 +377,10 @@ function afterDay(r) {
   updateHint(); if (panelTab) renderPanel();
 }
 function startNew(sandbox) { const q = +new URLSearchParams(location.search).get("seed"); newGame(q || Math.floor(Math.random() * 1e6), sandbox); guests = []; sel = null; setTool("select"); setSpeed(0); fitView(); $("menu").classList.add("hide"); updateHint(); updateHud(); }
-function fitView() { cam.z = Math.max(zMin(), Math.min(W / 900, Hh / 700)); cam.x = BASE.x; cam.y = BASE.y - 300 / cam.z * 0.6; clampCam(); }
+function fitView() { R3.buildTerrain(); R3.refresh(); R3.home(); }
 $("newBtn").onclick = () => { if (localStorage.getItem(SAVE_KEY) && !confirm("Start a new mountain? Your saved resort will be replaced.")) return; startNew(false); };
 $("sandBtn").onclick = () => { if (localStorage.getItem(SAVE_KEY) && !confirm("Start a new mountain? Your saved resort will be replaced.")) return; startNew(true); };
 $("contBtn").onclick = () => { try { deserialize(localStorage.getItem(SAVE_KEY)); sel = null; setTool("select"); setSpeed(0); fitView(); $("menu").classList.add("hide"); updateHint(); updateHud(); } catch (e) { console.error(e); toast("Save was unreadable; starting fresh", "bad"); startNew(); } };
 if (localStorage.getItem(SAVE_KEY)) $("contBtn").classList.remove("hide");
 resize(); requestAnimationFrame(frame);
-window.__st = { get G() { return G; }, get guests() { return guests; }, tick, endDay, addLift, addTrail, addBuilding, startNew, setSpeed, cam, rebuildNet, trailStats, liftStats };
+window.__st = { get G() { return G; }, get guests() { return guests; }, tick, endDay, addLift, addTrail, addBuilding, startNew, setSpeed, R3, rebuildNet, trailStats, liftStats };

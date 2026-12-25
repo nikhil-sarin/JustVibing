@@ -8,8 +8,9 @@ const fmtM = m => m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m) + " 
 
 // ---------- the mountain ----------
 // 2.4 km x 1.8 km of terrain; north (y = 0) is the summit ridge, south is the valley floor where the base village sits
-const MW = 2400, MH = 1800, CS = 12, GW = MW / CS + 1, GH = MH / CS + 1, TS = 2, TW = MW / TS, TH = MH / TS;
-const BASE_ALT = 1150, BASE = { x: 1200, y: 1655 };
+// 4 km x 3 km of terrain on a 10 m grid
+const MW = 4000, MH = 3000, CS = 10, GW = MW / CS + 1, GH = MH / CS + 1;
+const BASE_ALT = 1150, BASE = { x: 2000, y: 2850 };
 let SEED = 1, HG = null, FOR = null;
 function hash2(i, j, s) { let h = (i * 374761393 + j * 668265263 + s * 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 function vnoise(x, y, s) {
@@ -18,28 +19,29 @@ function vnoise(x, y, s) {
 }
 function fbm(x, y, s, o = 5) { let a = 0, amp = 0.5, f = 1, n = 0; for (let k = 0; k < o; k++) { a += amp * vnoise(x * f, y * f, s + k * 17); n += amp; amp *= 0.5; f *= 2.03; } return a / n; }
 
+// the raw height formula works anywhere, so the same mountains carry on past the edge of the buildable map
+let NS = 0;
+function rawH(x, y) {
+  const s = NS, n = y / MH, t = clamp((0.88 - n) / 0.84, 0, 1.25), prof = Math.pow(t, 1.6);   // gentle at the bottom, steeper up top
+  const r = fbm(x / 1100, y / 1100, s, 4), g = Math.abs(fbm(x / 520 + fbm(x / 900, y / 900, s + 60, 2) * 1.5, y / 1000, s + 50, 4) - 0.5) * 2, wob = fbm(x / 1500, 3.3, s + 90, 3);
+  let h = BASE_ALT + prof * 1050 * (0.7 + 0.6 * r) * (0.8 + 0.4 * wob);
+  h -= Math.pow(1 - g, 3) * 95 * smooth(Math.min(1, t));          // gullies running down the fall line
+  h += (fbm(x / 170, y / 170, s + 130, 3) - 0.5) * 40 * t * t;     // rolls, knolls and the odd cliff band up high
+  h += (fbm(x / 420, y / 420, s + 170, 3) - 0.5) * 18;             // the valley floor isn't quite flat
+  const dv = Math.hypot((x - BASE.x) / 340, (y - BASE.y) / 180); if (dv < 1) h = lerp(BASE_ALT + 2, h, smooth(dv));   // a flat spot for the village
+  return h;
+}
+function rawForest(x, y, alt) {
+  const s = NS, tl = BASE_ALT + 700 + (fbm(x / 500, y / 500, s + 210, 3) - 0.5) * 260;
+  let d = smooth(clamp((fbm(x / 300, y / 300, s + 250, 4) - 0.46) / 0.16, 0, 1)) * clamp((tl - alt) / 140, 0, 1);
+  return d * clamp((Math.hypot(x - BASE.x, (y - BASE.y) * 1.4) - 260) / 160, 0, 1);
+}
 function genTerrain(seed) {
-  SEED = seed; HG = new Float32Array(GW * GH); FOR = new Float32Array(GW * GH);
-  const s = (seed * 7919) % 100000;
-  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
-    const x = i * CS, y = j * CS, n = y / MH, t = clamp((0.88 - n) / 0.84, 0, 1), prof = Math.pow(t, 1.6);   // gentle at the bottom, steeper up top
-    const r = fbm(x / 850, y / 850, s, 4), g = Math.abs(fbm(x / 420 + fbm(x / 700, y / 700, s + 60, 2) * 1.5, y / 820, s + 50, 4) - 0.5) * 2, wob = fbm(x / 1100, 3.3, s + 90, 3);
-    let h = BASE_ALT + prof * 640 * (0.7 + 0.6 * r) * (0.8 + 0.4 * wob);
-    h -= Math.pow(1 - g, 3) * 75 * smooth(t);                       // gullies running down the fall line
-    h += (fbm(x / 150, y / 150, s + 130, 3) - 0.5) * 36 * t * t;      // rolls, knolls and the odd cliff band up high
-    h += (fbm(x / 420, y / 420, s + 170, 3) - 0.5) * 18;              // the valley floor isn't quite flat
-    const dv = Math.hypot((x - BASE.x) / 300, (y - BASE.y) / 160); if (dv < 1) h = lerp(BASE_ALT + 2, h, smooth(dv));   // a flat spot for the village
-    HG[j * GW + i] = h;
-  }
+  SEED = seed; NS = (seed * 7919) % 100000; HG = new Float32Array(GW * GH); FOR = new Float32Array(GW * GH);
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) HG[j * GW + i] = rawH(i * CS, j * CS);
   const tmp = HG.slice();
   for (let j = 1; j < GH - 1; j++) for (let i = 1; i < GW - 1; i++) { const k = j * GW + i; HG[k] = (tmp[k] * 4 + tmp[k - 1] + tmp[k + 1] + tmp[k - GW] + tmp[k + GW]) / 8; }
-  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
-    const x = i * CS, y = j * CS, k = j * GW + i, alt = HG[k], tl = BASE_ALT + 560 + (fbm(x / 500, y / 500, s + 210, 3) - 0.5) * 220;
-    let d = smooth(clamp((fbm(x / 260, y / 260, s + 250, 4) - 0.46) / 0.16, 0, 1)) * clamp((tl - alt) / 140, 0, 1);
-    d *= clamp((Math.hypot(x - BASE.x, (y - BASE.y) * 1.4) - 230) / 160, 0, 1);
-    if (slopeAt(x, y) > 0.95) d *= 0.3;
-    FOR[k] = d;
-  }
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const x = i * CS, y = j * CS, k = j * GW + i; let d = rawForest(x, y, HG[k]); if (slopeAt(x, y) > 0.95) d *= 0.3; FOR[k] = d; }
 }
 function H(x, y) {
   const fx = clamp(x / CS, 0, GW - 1.001), fy = clamp(y / CS, 0, GH - 1.001), i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * GW + i;
@@ -82,57 +84,13 @@ function posAt(pts, cum, s, out = {}) {
 }
 function segDist(px, py, a, b) { const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1, t = clamp(((px - a.x) * dx + (py - a.y) * dy) / L2, 0, 1); return Math.hypot(a.x + dx * t - px, a.y + dy * t - py); }
 
-// ---------- painting the map ----------
-// per-pixel shading is worked out once; the snow colouring is repainted each night as the snowpack changes
-const terrC = document.createElement("canvas"), treeC = document.createElement("canvas");
-terrC.width = treeC.width = TW; terrC.height = treeC.height = TH;
-let PX_ALT, PX_SH, PX_SL, PX_CT, CLR;   // CLR: 4 m clearing mask (trails, lifts and buildings cut the trees)
-const CW = MW / 4, CHh = MH / 4;
-function prepTerrain() {
-  PX_ALT = new Float32Array(TW * TH); PX_SH = new Float32Array(TW * TH); PX_SL = new Float32Array(TW * TH); PX_CT = new Uint8Array(TW * TH); CLR = new Uint8Array(CW * CHh);
-  // low winter sun from the south-west (the mountain faces south); relief exaggerated so ridges and gullies read
-  const ll = Math.hypot(0.55, 0.45, 0.7), lx = -0.55 / ll, ly = 0.45 / ll, lz = 0.7 / ll, ex = 1.8;
-  for (let py = 0; py < TH; py++) for (let px = 0; px < TW; px++) {
-    const x = px * TS + 1, y = py * TS + 1, k = py * TW + px, h = H(x, y), hx = (H(x + 3, y) - H(x - 3, y)) / 6, hy = (H(x, y + 3) - H(x, y - 3)) / 6, nl = 1 / Math.hypot(hx * ex, hy * ex, 1);
-    const grain = (hash2(px, py, 77) - 0.5) * 0.05;
-    PX_ALT[k] = h; PX_SL[k] = Math.hypot(hx, hy); PX_SH[k] = Math.max(0, (-hx * ex * lx - hy * ex * ly + lz) * nl) / lz * 0.92 + grain;
-  }
-  for (let py = 0; py < TH - 1; py++) for (let px = 0; px < TW - 1; px++) {
-    const k = py * TW + px, a = PX_ALT[k], c = Math.floor(a / 50);
-    if (c !== Math.floor(PX_ALT[k + 1] / 50) || c !== Math.floor(PX_ALT[k + TW] / 50)) PX_CT[k] = Math.floor(Math.max(a, PX_ALT[k + 1], PX_ALT[k + TW]) / 50) % 5 === 0 ? 2 : 1;
-  }
-}
-function paintTerrain(snowAt) {
-  const x = terrC.getContext("2d"), img = x.createImageData(TW, TH), d = img.data, lut = new Float32Array(400);
-  for (let a = 0; a < 400; a++) lut[a] = snowAt(1000 + a * 8);
-  for (let k = 0; k < TW * TH; k++) {
-    const alt = PX_ALT[k], sh = PX_SH[k], sl = PX_SL[k], dep = lut[clamp(((alt - 1000) / 8) | 0, 0, 399)];
-    let sf = clamp((dep - 4) / 26, 0, 1); const rock = smooth(clamp((sl - 0.85) / 0.3, 0, 1)); sf *= 1 - rock * 0.7;
-    const t = clamp((sh - 0.45) / 0.75, 0, 1.25);
-    // snow: blue in the shade, warm white in the sun
-    let r = lerp(132, 250, Math.min(1, t)) + (t > 1 ? (t - 1) * 20 : 0), g = lerp(156, 250, Math.min(1, t)), b = lerp(204, 254, Math.min(1, t)) - (t > 1 ? (t - 1) * 30 : 0);
-    // bare ground: dead grass low down, scree and rock up high
-    const gr = lerp(108, 122, rock) * (0.55 + 0.5 * t), gg = lerp(112, 118, rock) * (0.55 + 0.5 * t), gb = lerp(80, 122, rock) * (0.55 + 0.5 * t);
-    r = lerp(gr, r, sf); g = lerp(gg, g, sf); b = lerp(gb, b, sf);
-    const c = PX_CT[k] === 2 ? 0.84 : PX_CT[k] === 1 ? 0.93 : 1;
-    d[k * 4] = r * c; d[k * 4 + 1] = g * c; d[k * 4 + 2] = b * c; d[k * 4 + 3] = 255;
-  }
-  x.putImageData(img, 0, 0);
-}
+// ---------- tree clearing ----------
+// a 4 m mask of everything cut out of the forest by trails, lift lines and buildings
+const CW = MW / 4, CHh = MH / 4; let CLR = null;
+function prepTerrain() { CLR = new Uint8Array(CW * CHh); }
+function paintTerrain() { if (typeof R3 !== "undefined") R3.snow(); }
+function paintTrees() { if (typeof R3 !== "undefined") R3.trees(); }
 function stampClear(x, y, r) { const r4 = Math.ceil(r / 4); const ci = Math.round(x / 4), cj = Math.round(y / 4); for (let j = cj - r4; j <= cj + r4; j++) for (let i = ci - r4; i <= ci + r4; i++) if (i >= 0 && j >= 0 && i < CW && j < CHh && (i - ci) ** 2 + (j - cj) ** 2 <= r4 * r4) CLR[j * CW + i] = 1; }
 const cleared = (x, y) => { const i = Math.round(x / 4), j = Math.round(y / 4); return i >= 0 && j >= 0 && i < CW && j < CHh && CLR[j * CW + i] === 1; };
-const treeSpr = (() => { const c = document.createElement("canvas"); c.width = c.height = 12; const x = c.getContext("2d");
-  x.fillStyle = "rgba(40,60,90,0.28)"; x.beginPath(); x.ellipse(7.5, 7.5, 4, 3, 0, 0, 7); x.fill();
-  x.fillStyle = "#24503f"; x.beginPath(); x.arc(5.5, 5.5, 3.6, 0, 7); x.fill();
-  x.fillStyle = "#3c7058"; x.beginPath(); x.arc(4.8, 4.6, 2.2, 0, 7); x.fill();
-  x.fillStyle = "rgba(240,246,255,0.85)"; x.beginPath(); x.arc(4.3, 4.1, 1.1, 0, 7); x.fill(); return c; })();
-function paintTrees() {
-  const x = treeC.getContext("2d"); x.clearRect(0, 0, TW, TH);
-  for (let y = 3; y < MH; y += 6) for (let xx = 3; xx < MW; xx += 6) {
-    const h1 = hash2(xx, y, SEED + 3), h2 = hash2(xx, y, SEED + 5), wx = xx + (h1 - 0.5) * 5, wy = y + (h2 - 0.5) * 5;
-    if (hash2(xx, y, SEED + 9) > forestAt(wx, wy) * 0.8 || cleared(wx, wy)) continue;
-    const s = 0.32 + hash2(xx, y, SEED + 11) * 0.16; x.drawImage(treeSpr, wx / TS - 5.5 * s, wy / TS - 5.5 * s, 12 * s, 12 * s);
-  }
-}
 // how much forest a path cuts through (for clearing costs)
 function forestAlong(pts) { let f = 0; for (let i = 0; i < pts.length; i += 2) if (!cleared(pts[i].x, pts[i].y)) f += forestAt(pts[i].x, pts[i].y); return f * 2 * 5; }

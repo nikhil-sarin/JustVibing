@@ -268,12 +268,24 @@ const R3 = (() => {
   }
   function planeHit(sx, sy, h) { const r = rayFrom(sx, sy); if (Math.abs(r.direction.y) < 1e-4) return null; const t = (h - r.origin.y) / r.direction.y; if (t < 0) return null; return { x: r.origin.x + r.direction.x * t, y: r.origin.z + r.direction.z * t }; }
   let grab = null;
-  function panStart(sx, sy) { const p = pick(sx, sy); grab = p ? { x: p.x, y: p.y, h: (inMap(p.x, p.y) ? H(p.x, p.y) : rawH(p.x, p.y)) - A0 } : null; }
+  function panStart(sx, sy) { fly = null; const p = pick(sx, sy); grab = p ? { x: p.x, y: p.y, h: (inMap(p.x, p.y) ? H(p.x, p.y) : rawH(p.x, p.y)) - A0 } : null; }
   function panMove(sx, sy) { if (!grab) return; const p = planeHit(sx, sy, grab.h); if (!p) return; C.tx += grab.x - p.x; C.tz += grab.y - p.y; updateCam(); }
-  function zoomBy(f, sx, sy) { if (!isFinite(f) || f <= 0) return; const p = sx === undefined ? null : pick(sx, sy), d0 = C.dist; C.dist = clamp(C.dist * f, 60, 5200); const k = 1 - C.dist / d0; if (p && p.inMap) { C.tx += (p.x - C.tx) * k; C.tz += (p.y - C.tz) * k; } updateCam(); }
-  function rotateBy(a) { C.yaw += a; updateCam(); }
-  function tiltBy(a) { C.tilt = clamp(C.tilt + a, -0.3, 0.4); updateCam(); }
+  function zoomBy(f, sx, sy) { if (!isFinite(f) || f <= 0) return; if (f !== 1) fly = null; const p = sx === undefined ? null : pick(sx, sy), d0 = C.dist; C.dist = clamp(C.dist * f, 60, 5200); const k = 1 - C.dist / d0; if (p && p.inMap) { C.tx += (p.x - C.tx) * k; C.tz += (p.y - C.tz) * k; } updateCam(); }
+  function rotateBy(a) { fly = null; C.yaw += a; updateCam(); }
+  function tiltBy(a) { fly = null; C.tilt = clamp(C.tilt + a, -0.3, 0.4); updateCam(); }
   function proj(x, y, h) { V.set(x, (h === undefined ? H(x, y) : h) - A0, y).project(camera); return { x: (V.x + 1) / 2 * innerWidth, y: (1 - V.y) / 2 * innerHeight, ok: V.z < 1 && V.z > -1 }; }
+  // glide back to the starting view
+  let fly = null;
+  function goHome() {
+    const from = { ...C }; home(); const to = { tx: C.tx, tz: C.tz, dist: C.dist, yaw: 0, tilt: 0 }; Object.assign(C, from);
+    let dy = (from.yaw % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;   // shortest way round
+    fly = { t: 0, from: { ...from, yaw: dy }, to };
+  }
+  function stepFly(rdt) {
+    if (!fly) return; fly.t = Math.min(1, fly.t + rdt / 0.7); const k = smooth(fly.t), f = fly.from, t = fly.to;
+    C.tx = lerp(f.tx, t.tx, k); C.tz = lerp(f.tz, t.tz, k); C.dist = Math.exp(lerp(Math.log(f.dist), Math.log(t.dist), k)); C.yaw = lerp(f.yaw, 0, k); C.tilt = lerp(f.tilt, 0, k); updateCam();
+    if (fly.t >= 1) fly = null;
+  }
   function home() { C.tx = BASE.x; C.tz = BASE.y - 950; C.dist = innerWidth < innerHeight ? 4200 : 3000; C.yaw = 0; C.tilt = 0; updateCam(); }
   function resize() { renderer.setPixelRatio(Math.min(innerWidth < 900 ? 1.5 : 2, devicePixelRatio || 1)); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); updateCam(); }
 
@@ -284,6 +296,7 @@ const R3 = (() => {
       G.lifts.map(L => L.id + (L.build > 0 ? "b" : "") + (L.broken ? "x" : "")).join(",") + "|" + G.blds.map(b => b.id + (b.build > 0 ? "b" : "")).join(",") + "|" + (sel && sel.kind ? sel.kind + sel.id : "");
   }
   function render(clock, rdt) {
+    stepFly(rdt);
     sigT -= rdt; if (sigT <= 0) { sigT = 0.3; const s = signature(); const cars = Math.round(guests.length / 60); if (s !== sig) { sig = s; carSig = cars; buildTrails(); buildLifts(); buildBlds(); } else if (cars !== carSig) { carSig = cars; buildBlds(); } }
     const sw = clamp(C.dist / 150, 3.5, 22); if (Math.abs(sw - stripeW) / stripeW > 0.35) { stripeW = sw; buildTrails(); }
     updateChairs(clock); updateGuests(); const sh = C.dist < 2600; if (sh !== shadowsOn) { shadowsOn = sh; for (const t of tiles) t.mesh.castShadow = sh; }
@@ -300,5 +313,5 @@ const R3 = (() => {
   cv.addEventListener("webglcontextlost", e => { e.preventDefault(); if (typeof toast === "function") toast("Graphics reset by the phone, reloading the view…", "bad"); });
   cv.addEventListener("webglcontextrestored", () => { buildTerrain(); sig = ""; });
   addEventListener("resize", resize);
-  return { buildTerrain, snow, trees, setOverlay, setPreview, setMarkers, pick, panStart, panMove, zoomBy, rotateBy, tiltBy, proj, home, resize, render, C, refresh: () => { sig = ""; }, get dist() { return C.dist; }, renderer, scene, camera };
+  return { buildTerrain, snow, trees, setOverlay, setPreview, setMarkers, pick, panStart, panMove, zoomBy, rotateBy, tiltBy, proj, home, resize, render, goHome, C, refresh: () => { sig = ""; }, get dist() { return C.dist; }, renderer, scene, camera };
 })();

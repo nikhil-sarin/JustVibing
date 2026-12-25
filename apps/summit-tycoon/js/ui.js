@@ -41,6 +41,7 @@ document.querySelectorAll("#tools [data-panel]").forEach(b => b.onclick = () => 
 document.querySelectorAll("#speed button").forEach(b => b.onclick = () => setSpeed(+b.dataset.sp));
 function setSpeed(s) { speed = s; document.querySelectorAll("#speed button").forEach(b => b.classList.toggle("on", +b.dataset.sp === s)); }
 $("zin").onclick = () => R3.zoomBy(1 / 1.5, W / 2, Hh / 2); $("zout").onclick = () => R3.zoomBy(1.5, W / 2, Hh / 2);
+$("homeBtn").onclick = () => R3.goHome();
 $("rotL").onclick = () => R3.rotateBy(-Math.PI / 6); $("rotR").onclick = () => R3.rotateBy(Math.PI / 6);
 $("slopeBtn").onclick = () => { slopeView = !slopeView; $("slopeBtn").classList.toggle("on", slopeView); R3.setOverlay(slopeView || tool.mode === "trail"); };
 let slopeView = false;
@@ -117,7 +118,7 @@ cv.addEventListener("contextmenu", e => e.preventDefault());
 cv.addEventListener("wheel", e => { e.preventDefault(); R3.zoomBy(Math.exp(e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
 addEventListener("keydown", e => {
   if (e.key === " ") { setSpeed(speed ? 0 : 1); e.preventDefault(); } if (e.key === "Escape") { setTool("select"); closeInsp(); closePanel(); }
-  if (e.key >= "1" && e.key <= "3") setSpeed(+e.key); if (e.key === "q") R3.rotateBy(-0.3); if (e.key === "e") R3.rotateBy(0.3);
+  if (e.key >= "1" && e.key <= "3") setSpeed(+e.key); if (e.key === "h") R3.goHome(); if (e.key === "q") R3.rotateBy(-0.3); if (e.key === "e") R3.rotateBy(0.3);
 });
 
 // ---------- previews ----------
@@ -271,7 +272,7 @@ function renderPanel() {
       `<p><b>4. Services.</b> Guests without gear need a Rental Shop. First-timers want a Ski School. Hungry, cold or desperate guests look for cafés and toilets next to the trails they ski.</p>` +
       `<p><b>5. Snow.</b> Low trails melt in warm spells. Snow guns make snow on cold nights; snowcats from a Groomer Garage smooth trails overnight. Ungroomed blacks grow moguls (experts love them).</p>` +
       `<p><b>6. Money.</b> Set prices in Finance. Weekends and holidays (Christmas, mid-February) are busy. Season passes sell before each new season based on your reputation.</p>` +
-      `<p><b>View.</b> Drag to pan, pinch or scroll to zoom, twist two fingers or right-drag to rotate (or ⟲ ⟳). Zoom right in to watch chairs and skiers.</p><p>Keys: space pauses, 1–3 set speed, Q/E rotate, Esc cancels.</p></div>`;
+      `<p><b>View.</b> Drag to pan, pinch or scroll to zoom, twist two fingers or right-drag to rotate (or ⟲ ⟳). 🏠 flies back to the base. Zoom right in to watch chairs and skiers.</p><p>Keys: space pauses, 1–3 set speed, Q/E rotate, H home, Esc cancels.</p></div>`;
   } else if (panelTab === "report") {
     const r = G.lastReport; if (!r) return closePanel();
     h = head("📰 " + r.date) + row("Guests", r.guests + (r.turned ? " (" + r.turned + " turned away)" : "")) + row("Happiness", Math.round(r.happy * 100) + "%" + bar(r.happy)) + row("Average lift wait", r.wait.toFixed(1) + " min") + row("Injuries", r.inj) +

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14305e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Summit Tycoon</title>
+<style>
+  :root { --ink: #14213d; --panel: #ffffffee; --blue: #2563eb; --red: #e0365a; --green: #17a05d; --gold: #f5b700; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfdbea; color: var(--ink); font: 14px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #map { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  .card { background: var(--panel); border-radius: 14px; box-shadow: 0 4px 18px #0a1a3a33; backdrop-filter: blur(6px); }
+  #top { position: fixed; top: max(6px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left)); right: max(6px, env(safe-area-inset-right)); display: flex; gap: 6px; align-items: stretch; pointer-events: none; flex-wrap: wrap; }
+  #top > * { pointer-events: auto; }
+  .chip { padding: 5px 10px; display: flex; flex-direction: column; justify-content: center; min-height: 40px; }
+  .chip b { font-size: 15px; white-space: nowrap; } .chip small { font-size: 11px; opacity: .65; white-space: nowrap; }
+  #cashC b.neg { color: var(--red); }
+  #stars { color: var(--gold); letter-spacing: 1px; text-shadow: 0 1px 0 #8a6a0055; }
+  #speed { display: flex; padding: 3px; gap: 2px; margin-left: auto; }
+  #speed button { width: 38px; border-radius: 10px; background: transparent; font-size: 14px; font-weight: 800; }
+  #speed button.on { background: var(--ink); color: #fff; }
+  #tools { position: fixed; bottom: max(6px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; max-width: calc(100vw - 12px); overflow-x: auto; scrollbar-width: none; }
+  #tools button { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 56px; height: 52px; border-radius: 11px; background: transparent; font-size: 20px; padding: 2px 4px; }
+  #tools button small { font-size: 10.5px; font-weight: 700; margin-top: 1px; }
+  #tools button.on { background: var(--ink); color: #fff; }
+  #tools .sep { width: 1px; background: #14213d22; margin: 6px 2px; }
+  #sub { position: fixed; bottom: calc(max(6px, env(safe-area-inset-bottom)) + 66px); left: 50%; transform: translateX(-50%); display: none; gap: 6px; padding: 6px; max-width: calc(100vw - 12px); overflow-x: auto; scrollbar-width: none; }
+  #sub.on { display: flex; }
+  #sub button { width: 108px; flex: none; border-radius: 10px; background: #eef3fb; padding: 6px; text-align: left; }
+  #sub button.on { background: var(--ink); color: #fff; }
+  #sub button .i { font-size: 20px; } #sub button b { display: block; font-size: 12.5px; } #sub button small { display: block; font-size: 11px; opacity: .75; }
+  #sub button.na { opacity: .45; }
+  #sub.mini { padding: 4px; } #sub.mini button { width: auto; display: flex; align-items: center; gap: 6px; padding: 4px 10px; } #sub.mini button .i { font-size: 16px; } #sub.mini button small { margin-left: 4px; }
+  #hint { position: fixed; top: calc(max(6px, env(safe-area-inset-top)) + 54px); left: 50%; transform: translateX(-50%); padding: 7px 12px; font-weight: 700; font-size: 13px; max-width: min(92vw, 560px); text-align: center; pointer-events: none; }
+  #hint:empty, body:has(#insp.on) #hint, body:has(#prev.on) #hint { display: none; }
+  #insp, #prev { position: fixed; right: max(6px, env(safe-area-inset-right)); top: calc(max(6px, env(safe-area-inset-top)) + 54px); width: min(330px, 92vw); max-height: calc(100vh - 140px); overflow-y: auto; padding: 12px 14px; display: none; }
+  #insp.on, #prev.on { display: block; }
+  h3 { margin: 0 0 6px; font-size: 17px; display: flex; align-items: center; gap: 6px; }
+  h3 .x { margin-left: auto; background: #e8eef7; border-radius: 50%; width: 28px; height: 28px; font-size: 14px; flex: none; }
+  .row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid #14213d10; font-size: 13px; }
+  .row span:last-child { font-weight: 700; text-align: right; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .btn { padding: 8px 12px; border-radius: 10px; background: #e8eef7; font-weight: 700; font-size: 13px; }
+  .btn.pri { background: var(--blue); color: #fff; } .btn.bad { background: #fde3e8; color: var(--red); } .btn:disabled { opacity: .4; }
+  .err { color: var(--red); font-weight: 700; margin: 6px 0; }
+  .ok { color: var(--green); font-weight: 700; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 8px; font-size: 11.5px; font-weight: 800; color: #fff; }
+  .bar { height: 8px; border-radius: 4px; background: #14213d18; overflow: hidden; margin-top: 3px; } .bar i { display: block; height: 100%; background: var(--green); }
+  .muted { opacity: .65; font-size: 12px; }
+  #panel { position: fixed; inset: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); max-width: 760px; margin: auto; overflow-y: auto; padding: 14px 16px; display: none; z-index: 5; }
+  #panel.on { display: block; }
+  #panel h4 { margin: 12px 0 4px; font-size: 14px; text-transform: uppercase; letter-spacing: .5px; opacity: .7; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; } .tabs button { padding: 6px 12px; border-radius: 10px; background: #e8eef7; font-weight: 700; } .tabs button.on { background: var(--ink); color: #fff; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; } @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+  .slider { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #14213d10; }
+  .slider label { flex: 1; font-size: 13px; } .slider input { width: 140px; } .slider b { width: 64px; text-align: right; }
+  .seg { display: flex; gap: 3px; } .seg button { padding: 5px 9px; border-radius: 8px; background: #e8eef7; font-weight: 700; font-size: 12px; } .seg button.on { background: var(--ink); color: #fff; }
+  canvas.chart { width: 100%; height: 120px; display: block; background: #f3f6fb; border-radius: 8px; }
+  #toasts { position: fixed; left: max(8px, env(safe-area-inset-left)); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 66px); display: flex; flex-direction: column-reverse; gap: 4px; pointer-events: none; max-width: min(380px, 70vw); }
+  .toast { padding: 6px 10px; font-size: 12.5px; font-weight: 600; animation: tin .25s; } .toast.bad { border-left: 4px solid var(--red); } .toast.good { border-left: 4px solid var(--green); }
+  @keyframes tin { from { transform: translateX(-20px); opacity: 0; } }
+  #zoom { position: fixed; right: max(6px, env(safe-area-inset-right)); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 66px); display: flex; flex-direction: column; gap: 4px; }
+  #zoom button { width: 40px; height: 40px; border-radius: 12px; font-size: 20px; font-weight: 800; }
+  #menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(#14305ecc, #0a1a3add); z-index: 10; }
+  #menu .card { padding: 22px 24px; width: min(440px, 92vw); text-align: center; }
+  #menu h1 { margin: 0; font-size: 34px; letter-spacing: -.5px; } #menu p { margin: 8px 0 14px; opacity: .8; }
+  #menu .btn { display: block; width: 100%; margin: 7px 0; padding: 12px; font-size: 15px; }
+  .hide { display: none !important; }
+  @media (max-height: 460px) { #tools button { height: 46px; min-width: 50px; font-size: 18px; } #tools button small { font-size: 9.5px; } .chip { min-height: 36px; padding: 3px 8px; } #insp, #prev { top: 50px; max-height: calc(100vh - 116px); } #hint { top: 50px; } #sub { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 58px); } #toasts, #zoom { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 58px); } }
+  @media (max-width: 640px) and (orientation: portrait) { #wxC small, #guestC small { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+<div id="top">
+  <div class="chip card" id="cashC"><b id="cash">$0</b><small id="loanT">no loan</small></div>
+  <div class="chip card" id="dateC"><b id="date"></b><small id="dateS"></small></div>
+  <div class="chip card" id="wxC"><b id="wx"></b><small id="wxS"></small></div>
+  <div class="chip card" id="guestC"><b id="guests"></b><small id="guestS">on the mountain</small></div>
+  <div class="chip card" id="starC"><b id="stars"></b><small id="starS">reputation</small></div>
+  <div class="card" id="speed"><button data-sp="0">❚❚</button><button data-sp="1">▶</button><button data-sp="2">▶▶</button><button data-sp="3">▶▶▶</button></div>
+</div>
+<div id="hint" class="card"></div>
+<div id="tools" class="card">
+  <button data-tool="select" class="on">👆<small>Select</small></button>
+  <button data-tool="lift">🚡<small>Lifts</small></button>
+  <button data-tool="trail">⛷️<small>Trails</small></button>
+  <button data-tool="bld">🏗️<small>Buildings</small></button>
+  <div class="sep"></div>
+  <button data-panel="money">💰<small>Finance</small></button>
+  <button data-panel="resort">📊<small>Resort</small></button>
+  <button data-panel="ops">❄️<small>Snow</small></button>
+  <button data-panel="goals">🏆<small>Goals</small></button>
+  <button data-panel="menu">☰<small>Menu</small></button>
+</div>
+<div id="sub" class="card"></div>
+<div id="insp" class="card"></div>
+<div id="prev" class="card"></div>
+<div id="panel" class="card"></div>
+<div id="toasts"></div>
+<div id="zoom"><button class="card" id="zin">+</button><button class="card" id="zout">−</button></div>
+<div id="menu">
+  <div class="card">
+    <h1>🏔️ Summit Tycoon</h1>
+    <p>Build lifts, carve trails, keep the snow good and the lines short. Turn an empty mountain into a five-star resort.</p>
+    <button class="btn pri hide" id="contBtn">Continue</button>
+    <button class="btn" id="newBtn">New mountain</button>
+    <p class="muted" style="margin-top:12px">Drag to pan · pinch or scroll to zoom · two fingers pan while drawing</p>
+  </div>
+</div>
+<script src="js/world.js?v=1"></script>
+<script src="js/sim.js?v=1"></script>
+<script src="js/ui.js?v=1"></script>
+<script>
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>

@@ -54,5 +54,12 @@
     "description": "Open-mountain snowboarding: one big explorable peak with chairlifts, ten trails, a terrain park with a halfpipe, hidden snowflakes, rider challenges (races, slaloms, trick contests) and a day/night cycle. Progress saves.",
     "category": "Games",
     "path": "apps/powder-peak/"
+  },
+  {
+    "id": "summit-tycoon",
+    "name": "Summit Tycoon",
+    "description": "Ski resort tycoon: build chairlifts and gondolas, draw trails down a procedural mountain, run lodges, cafés and après bars. Guests with their own skill and personality ski your trail map; manage snow, grooming, weather, prices and reputation across whole seasons. Saves nightly.",
+    "category": "Games",
+    "path": "apps/summit-tycoon/"
   }
 ]

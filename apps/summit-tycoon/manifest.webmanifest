@@ -1,0 +1,11 @@
+{
+  "name": "Summit Tycoon",
+  "short_name": "Summit Tycoon",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#14305e",
+  "theme_color": "#14305e",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -56,7 +56,8 @@ function newGame(seed, sandbox) {
     trails: [], lifts: [], blds: [], nid: 1, names: { t: 0, l: 0 },
     snow: new Array(NB).fill(0), wx: null, fc: [], rep: 1.5, stars: 1.5, aware: 0, passes: 0,
     hist: [], led: {}, sled: {}, day$: { in: 0, out: 0 }, today: null, goals: {}, th: {}, best: { guests: 0 },
-    stat: { visits: 0, injuries: 0, runs: 0, turned: 0 }, seasonStartCash: 10000000, lastReport: null, tut: 0
+    stat: { visits: 0, injuries: 0, runs: 0, turned: 0 }, seasonStartCash: 10000000, lastReport: null, tut: 0,
+    mods: { warm: 0, snow: 1, demand: 1 }, scen: null, unl: {}
   };
   genTerrain(seed); prepTerrain();
   const base = H(BASE.x, BASE.y); for (let b = 0; b < NB; b++) G.snow[b] = bandAlt(b) < base - 150 ? 0 : 35 + b * 9;
@@ -83,10 +84,10 @@ const timeStr = m => { const h = Math.floor(m / 60), mm = Math.floor(m % 60); re
 // ---------- weather ----------
 function genWeather(day, prev) {
   const sd = (G ? G.day : 0) + day, seasonT = [-4, -7, -9, -8, -6, -3, 0, 3]; const f = clamp(sd / SEASON_DAYS * 7, 0, 6.999), mean = lerp(seasonT[f | 0], seasonT[(f | 0) + 1], f - (f | 0));
-  let temp = mean + rnd(-6, 6); if (prev) temp = lerp(prev.temp, temp, 0.55);
+  const M = (G && G.mods) || { warm: 0, snow: 1 }; let temp = mean + M.warm + rnd(-6, 6); if (prev) temp = lerp(prev.temp, temp, 0.55);
   let type = "sun"; const r = Math.random(), wet = prev && (prev.type === "snow" || prev.type === "storm") ? 0.12 : 0;
   if (r < 0.07 + wet * 0.5) type = "storm"; else if (r < 0.3 + wet) type = "snow"; else if (r < 0.38 + wet) type = "fog"; else if (r < 0.62) type = "cloud";
-  let precip = type === "storm" ? rnd(25, 60) : type === "snow" ? rnd(5, 28) : 0;
+  let precip = (type === "storm" ? rnd(25, 60) : type === "snow" ? rnd(5, 28) : 0) * M.snow;
   if (precip && temp > 1.5) type = type === "storm" ? "storm" : "rain";
   const wind = type === "storm" ? rnd(55, 95) : rnd(5, 35) + (Math.random() < 0.12 ? 30 : 0);
   return { type, temp: Math.round(temp * 10) / 10, precip: Math.round(precip), wind: Math.round(wind) };
@@ -236,7 +237,7 @@ function demand(w = G.wx, day = G.day) {
   const wF = { sun: 1.15, cloud: 1, snow: 0.95, storm: 0.45, fog: 0.8, rain: 0.35 }[w.type] * (w.temp < -16 ? 0.7 : 1) * (G.lastSnow > 15 ? 1.3 : 1);
   const dF = isHoliday(day) ? 2.1 : isWeekend(day) ? 1.7 : 1;
   const ok = openKm(), sF = Math.pow(clamp(ok / 5, 0, 1), 0.7);
-  return { n: Math.round(market * repF * priceF * wF * dF * sF), fair, priceF, sF };
+  return { n: Math.round(market * repF * priceF * wF * dF * sF * ((G.mods && G.mods.demand) || 1)), fair, priceF, sF };
 }
 
 // ---------- a day ----------
@@ -251,6 +252,7 @@ function startDay() {
   sch.sort((a, b) => b.m - a.m); G.th = {};
   for (const L of G.lifts) { L.rides = 0; L.waitSum = 0; L.waitN = 0; L.hold = L.b && H(L.b.x, L.b.y) > 1900 ? G.wx.wind > LT[L.type].wind : G.wx.wind > LT[L.type].wind + 15; }
   for (const t of G.trails) t.runs = 0; rebuildNet();
+  if (typeof onDayStart === "function") onDayStart();
 }
 // word gets around during the day: when new terrain opens (or the weather clears) more people head up
 function topUpArrivals() {
@@ -585,14 +587,14 @@ function endSeason() {
   const inc = Object.entries(G.sled).filter(([k]) => INCOME.includes(k)).reduce((a, [, v]) => a + v, 0), exp = -Object.entries(G.sled).filter(([k]) => !INCOME.includes(k) && k !== "construction").reduce((a, [, v]) => a + v, 0);
   const days = G.hist.filter(h => h.y === G.year), visits = days.reduce((a, h) => a + h.guests, 0);
   const s = { year: G.year, inc, exp, built: -(G.sled.construction || 0), profit: inc - exp, visits, best: Math.max(0, ...days.map(h => h.guests)), stars: G.rep, sled: { ...G.sled } };
-  G.seasonReport = s; if (s.profit > 2e6) G.goals.profit = G.goals.profit || "pending";
+  G.seasonReport = s; if (typeof onSeasonEnd === "function") onSeasonEnd(s); if (s.profit > 2e6) G.goals.profit = G.goals.profit || "pending";
   // summer: upkeep while closed, snow melts, lifts get serviced
   const summer = G.blds.reduce((a, b) => a + BT[b.type].up * 20, 0) + G.lifts.reduce((a, L) => a + LT[L.type].up * 25, 0); spend(summer, "off-season"); s.summer = summer;
   for (const o of [...G.lifts, ...G.trails, ...G.blds]) o.build = 0;
   for (const L of G.lifts) L.age = Math.max(0, L.age - 40 * G.budget.maint);
   for (const t of G.trails) { t.made = 0; t.ice = 0; t.moguls = 0; t.powder = 0; t.groom = 1; }
   G.year++; G.day = 0; G.min = 420; G.sled = {}; G.seasonStartCash = G.cash; G.lastSnow = 0;
-  for (let b = 0; b < NB; b++) G.snow[b] = bandAlt(b) < BASE_ALT - 100 ? 0 : rnd(25, 45) + b * rnd(7, 11);
+  for (let b = 0; b < NB; b++) G.snow[b] = bandAlt(b) < BASE_ALT - 100 ? 0 : (rnd(25, 45) + b * rnd(7, 11)) * G.mods.snow;
   G.wx = genWeather(0, null); G.fc = [genWeather(1, G.wx)]; G.fc.push(genWeather(2, G.fc[0])); G.fc.push(genWeather(3, G.fc[1]));
   sellPasses(); startDay(); paintTerrain(snowAt); checkGoals();
   return { season: s };
@@ -628,7 +630,7 @@ function serialize() {
   return JSON.stringify({ ...G, today: null, trails: G.trails.map(strip), lifts: G.lifts.map(strip), blds: G.blds.map(b => ({ ...b, inside: 0 })) });
 }
 function deserialize(s) {
-  const d = JSON.parse(s); G = d; genTerrain(G.seed); prepTerrain();
+  const d = JSON.parse(s); G = d; G.mods = G.mods || { warm: 0, snow: 1, demand: 1 }; G.unl = G.unl || {}; genTerrain(G.seed); prepTerrain();
   for (const t of G.trails) { t.pts = t.pts.map(([x, y]) => ({ x, y })); t.cum = cumLen(t.pts); t.load = 0; t.exits = []; }
   for (const L of G.lifts) { L.queue = []; L.riders = []; L.entries = []; L.acc = 0; }
   guests = []; G.min = 420; startDay(); rebuildNet(); repaintAll();

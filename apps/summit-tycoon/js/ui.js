@@ -48,7 +48,7 @@ function openBuild(tab) {
 function closeBuild() { $("sheet").classList.remove("on"); $("buildBtn").classList.remove("on"); }
 function renderCards() {
   document.querySelectorAll("#btabs button").forEach(b => b.classList.toggle("on", b.dataset.t === btab));
-  const price = c => G.sandbox ? "free" : fmt$(c), poor = c => !G.sandbox && G.cash + 4e6 < c;
+  const price = c => G.sandbox ? "free" : c < 0 ? "+" + fmt$(-c) : fmt$(c), poor = c => !G.sandbox && G.cash + 4e6 < c;
   let h = "";
   if (btab === "lift") for (const [k, T] of Object.entries(LT)) { const lk = locked("lift", k);
     h += `<button class="card2 ${lk ? "lock" : poor(T.cost) ? "poor" : ""}" data-k="lift" data-ty="${k}"><span class="i">${T.icon}</span><b>${T.name}</b><small>${LIFT_BLURB[k]}</small><small>${T.cap.toLocaleString()}/h · up to ${fmtM(T.max)}</small><span class="pr">${lk ? "🔒 " + lk : "from " + price(T.cost + T.perM * Math.min(T.max, LIFT_LEN[k]))}</span></button>`; }
@@ -145,12 +145,12 @@ function renderBar() {
     DIFF.forEach((D, i) => { if (!locked("trail", i)) chips.push(`<button data-df="${i}" class="${!BM.draw && BM.diff === i ? "on" : ""}"><span style="color:${D.c};${i >= 2 ? "text-shadow:0 0 2px #fff" : ""}">${D.sym}</span> ${D.n.split(" ")[0]}</button>`); });
     chips.push(`<button data-df="draw" class="${BM.draw ? "on" : ""}">✏️ Draw</button>`);
     if (!BM.draw && BM.via.length) chips.push(`<button data-df="clear">✕ waypoints</button>`);
-  } else { const B = BT[BM.type]; title = B.icon + " " + B.name; pills.push(fmt$(B.up) + "/day upkeep", "🚧 " + hrsStr(B.hrs)); }
+  } else { const B = BT[BM.type]; title = B.icon + " " + B.name; pills.push(BM.type === "chalet" ? "+$1.5k/day tax" : fmt$(B.up) + "/day upkeep", "🚧 " + hrsStr(B.hrs)); }
   const cost = costOf(s), err = s && s.err, afford = G.sandbox || G.cash - cost >= -4e6, ok = !err && afford && !BM.busy && (BM.kind !== "trail" || BM.pts || (BM.draw && BM.stats));
   $("bbar").innerHTML = `<div class="t"><b>${title}</b><button class="x" data-a="cancel">✕</button></div>` +
     `<div class="stats">${pills.map(p => `<span class="pill">${p}</span>`).join("")}${err ? `<span class="pill e">⛔ ${esc(err)}</span>` : !afford ? `<span class="pill e">Not enough money (even with credit)</span>` : ""}</div>` +
     (chips.length ? `<div class="chips">${chips.join("")}</div>` : "") +
-    `<div class="acts"><button class="big" data-a="cancel">Cancel</button><button class="big go" data-a="build" ${ok ? "" : "disabled"}>${BM.edit ? "Rebuild" : "Build"} ${cost ? fmt$(cost) : G.sandbox ? "(free)" : ""}</button></div>`;
+    `<div class="acts"><button class="big" data-a="cancel">Cancel</button><button class="big go" data-a="build" ${ok ? "" : "disabled"}>${BM.edit ? "Rebuild" : cost < 0 ? "Sell" : "Build"} ${cost ? (cost < 0 ? "+" + fmt$(-cost) : fmt$(cost)) : G.sandbox ? "(free)" : ""}</button></div>`;
 }
 $("bbar").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
@@ -358,14 +358,14 @@ $("insp").onclick = e => {
 // ---------- panels ----------
 let panelTab = null;
 const PTABS = [["money", "💰 Money"], ["resort", "📊 Resort"], ["ops", "❄️ Snow"], ["goals", "🏆 Goals"], ["menu", "☰ Menu"]];
-function openPanel(which) { closeBuild(); panelTab = which; renderPanel(); $("panel").classList.add("on"); document.querySelectorAll("#dock [data-panel]").forEach(b => b.classList.toggle("on", b.dataset.panel === which)); }
+function openPanel(which) { closeBuild(); panelTab = which; $("panel").classList.toggle("fit", which === "event" || which === "season"); renderPanel(); $("panel").classList.add("on"); document.querySelectorAll("#dock [data-panel]").forEach(b => b.classList.toggle("on", b.dataset.panel === which)); }
 function closePanel() { panelTab = null; $("panel").classList.remove("on"); document.querySelectorAll("#dock [data-panel]").forEach(b => b.classList.remove("on")); }
 function slider(id, label, val, min, max, step, show) { return `<div class="slider"><div class="l"><span>${label}</span><b>${show(val)}</b></div><input type="range" data-s="${id}" min="${min}" max="${max}" step="${step}" value="${val}"></div>`; }
 function seg(id, label, val, opts) { return `<div class="slider"><div class="l"><span>${label}</span></div><div class="seg">${opts.map((o, i) => `<button data-g="${id}" data-v="${i}" class="${val === i ? "on" : ""}">${o}</button>`).join("")}</div></div>`; }
 const SHOW = { food: v => Math.round(v * 100) + "%", marketing: v => fmt$(v) };
 function renderPanel() {
   const special = panelTab === "report" || panelTab === "season" || panelTab === "event";
-  $("ptabs").innerHTML = (special ? "" : PTABS.map(([k, n]) => `<button data-tab="${k}" class="${k === panelTab ? "on" : ""}">${n}</button>`).join("")) + (panelTab === "season" ? "" : `<button class="x" data-p="close">✕</button>`);
+  $("ptabs").innerHTML = (special ? "" : PTABS.map(([k, n]) => `<button data-tab="${k}" class="${k === panelTab ? "on" : ""}">${n}</button>`).join("")) + (panelTab === "season" || panelTab === "event" ? "" : `<button class="x" data-p="close">✕</button>`);
   let h = "";
   if (panelTab === "money") {
     const fair = fairPrice(), cats = { ...G.sled };
@@ -385,9 +385,8 @@ function renderPanel() {
   } else if (panelTab === "resort") {
     const P = G.parts || {}, rep = G.lastReport, km = terrainKm(), active = guests.filter(g => g.st !== "gone");
     const bySk = [0, 0, 0, 0]; active.forEach(g => bySk[g.skill]++);
-    h = `<div class="grid2"><div><h4>Reputation ${starStr(G.rep)}</h4>` +
+    h = `<div class="grid2"><div>` + (typeof issuesHtml === "function" ? issuesHtml() : "") + `<h4>Reputation ${starStr(G.rep)}</h4>` +
       [["Guest happiness", P.happy], ["Terrain", P.terrain], ["Lift lines", P.lifts], ["Snow conditions", P.snow], ["Services", P.svc], ["Safety", P.safety]].map(([a, v]) => row(a, v === undefined ? "–" : Math.round(v * 100) + "%" + bar(v))).join("") +
-      (typeof issuesHtml === "function" ? issuesHtml() : "") +
       `<h4>Terrain</h4>` + DIFF.map((d, i) => row(`<span style="color:${d.c};${i >= 2 ? "text-shadow:0 0 2px #fff" : ""}">${d.sym}</span> ${d.n}`, km[i].toFixed(1) + " km")).join("") + row("Lifts", G.lifts.length + " (" + G.lifts.reduce((a, L) => a + (L.build <= 0 ? LT[L.type].cap : 0), 0).toLocaleString() + "/h)") +
       row("Parking", parkingCars() + " cars") + row("Hotel rooms", hotelRooms()) + row("Season passes", G.passes) +
       `</div><div><h4>Right now</h4>` + row("Guests on the mountain", active.length) + SKILL.map((s, i) => row(`<span style="color:${SKC[i]}">●</span> ${s}`, bySk[i])).join("") +
@@ -415,6 +414,10 @@ function renderPanel() {
       `<p><b>4. Services.</b> Rental shops and ski schools bring in beginners; cafés and toilets near trails keep everyone happy.</p>` +
       `<p><b>5. Snow.</b> Low trails melt in warm spells. Snow guns make snow on cold nights; snowcats from a Groomer Garage smooth trails overnight.</p>` +
       `<p><b>6. Money.</b> Set prices in Money. Weekends and holidays are busy. Season passes sell before each new season based on your reputation.</p>` +
+      `<p><b>7. Competition.</b> A rival resort across the valley fights you for skiers. Beat their rating or their price to win a bigger share (📊 Resort shows the battle).</p>` +
+      `<p><b>8. Decisions.</b> News arrives as cards: film crews, contests, storms, avalanche danger. Every choice has a trade-off.</p>` +
+      `<p><b>9. Growth.</b> Express quads, gondolas, restaurants, hotels and expert terrain unlock as your rating and crowds grow. Sell 🏡 chalet plots near the village for quick cash and loyal locals.</p>` +
+      `<p><b>10. Scenarios.</b> Each has bronze, silver and gold targets and a deadline. Win a medal to unlock the next one.</p>` +
       `<p><b>View.</b> Drag to pan, pinch to zoom, twist two fingers to rotate. 🏠 flies home, 🧭 faces north, 📐 shows slope steepness. Undo is offered right after each build.</p></div>`;
   } else if (panelTab === "report") {
     const r = G.lastReport; if (!r) return closePanel();
@@ -541,7 +544,7 @@ function afterDay(r) {
 
 // ---------- title + starting games ----------
 let gameOn = false, titleCam = false;
-function enterGame() { gameOn = true; titleCam = false; sel = null; endBuild(true); setSpeed(0); R3.home(); $("menu").classList.add("hide"); ["hud", "dock", "side"].forEach(id => $(id).classList.remove("hide")); updateHint(); updateHud(); }
+function enterGame() { if (typeof seedUnlocks === "function") seedUnlocks(); gameOn = true; titleCam = false; sel = null; endBuild(true); setSpeed(0); R3.home(); $("menu").classList.add("hide"); ["hud", "dock", "side"].forEach(id => $(id).classList.remove("hide")); updateHint(); updateHud(); }
 function showTitle() {
   gameOn = false; endBuild(true); closeInsp(); closePanel(); closeBuild(); $("hint").innerHTML = ""; ["hud", "dock", "side"].forEach(id => $(id).classList.add("hide"));
   $("menu").classList.remove("hide"); const s = localStorage.getItem(SAVE_KEY); $("contBtn").classList.toggle("hide", !s);

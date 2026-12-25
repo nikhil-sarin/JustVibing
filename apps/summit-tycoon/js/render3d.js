@@ -9,13 +9,29 @@ const R3 = (() => {
   scene.fog = new THREE.Fog(FOGC, 3500, 16000);
   const camera = new THREE.PerspectiveCamera(40, 1, 3, 40000);
   const skyC = document.createElement("canvas"); skyC.width = 4; skyC.height = 256;
-  const skyTex = new THREE.CanvasTexture(skyC); skyTex.colorSpace = THREE.SRGBColorSpace; scene.background = skyTex;
+  const skyTex = new THREE.CanvasTexture(skyC); skyTex.colorSpace = THREE.SRGBColorSpace;
   function paintSky(day, storm) { const x = skyC.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 256), m = (a, b) => "#" + new THREE.Color(a).lerp(new THREE.Color(b), 1 - day).getHexString();
     g.addColorStop(0, m(storm ? "#7d8ea8" : "#3b78d0", "#0b1430")); g.addColorStop(0.55, m(storm ? "#aeb9c8" : "#9cc0ec", "#1f2b52")); g.addColorStop(1, m(storm ? "#d7dde6" : "#e4edf9", "#3a4670"));
     x.fillStyle = g; x.fillRect(0, 0, 4, 256); skyTex.needsUpdate = true; }
   const hemi = new THREE.HemisphereLight(0xe2ecff, 0x7d8ca6, 1.15); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff0d8, 2.3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.8; scene.add(sun, sun.target);
-  const SUN = new THREE.Vector3(-0.75, 0.5, 0.42).normalize();   // low winter sun from the south-west
+  const SUN = new THREE.Vector3(-0.75, 0.5, 0.42).normalize();   // winter sun: swings east → south → west over the day, never high
+  const SUNC = new THREE.Color(), WARM = new THREE.Color("#ffad66"), NOON = new THREE.Color("#fff3df");
+  function sunPos(min) { const f = clamp((min - 450) / 570, 0, 1), az = lerp(1.15, -1.15, f), el = 0.07 + 0.4 * Math.sin(Math.PI * f); SUN.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)); return el; }
+  // sky dome: gradient, sun disc and glow, warm horizon at the ends of the day
+  const skyU = { top: { value: new THREE.Color("#2f6fd0") }, hor: { value: new THREE.Color("#dce9f8") }, sunDir: { value: SUN }, sunC: { value: new THREE.Color("#fff3df") }, glow: { value: 1 } };
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(30000, 32, 16), new THREE.ShaderMaterial({ uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w; }",
+    fragmentShader: "uniform vec3 top, hor, sunDir, sunC; uniform float glow; varying vec3 vD; void main(){ vec3 d = normalize(vD); float h = max(d.y, 0.0); vec3 c = mix(hor, top, pow(h, 0.55)); float s = max(dot(d, normalize(sunDir)), 0.0);" +
+      " c += sunC * (pow(s, 900.0) * 2.5 + pow(s, 40.0) * 0.35 + pow(s, 6.0) * 0.18) * glow; c = mix(c, hor * 0.92, smoothstep(0.0, -0.25, d.y)); gl_FragColor = vec4(c, 1.0);" +
+      "\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
+  sky.renderOrder = -1; sky.frustumCulled = false; scene.add(sky); scene.background = null;
+  // soft clouds drifting around the horizon
+  const cloudTex = (() => { const c = document.createElement("canvas"); c.width = 256; c.height = 128; const x = c.getContext("2d");
+    for (let i = 0; i < 22; i++) { const px = 40 + Math.random() * 176, py = 50 + Math.random() * 40, r = 18 + Math.random() * 34, g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 256, 128); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const clouds = []; for (let i = 0; i < 16; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, fog: false, depthWrite: false, transparent: true, opacity: 0.85 }));
+    const a = i / 16 * Math.PI * 2 + Math.random() * 0.3, r = 15000 + Math.random() * 6000; m.userData = { a, r, y: 2600 + Math.random() * 2600, sp: (0.5 + Math.random()) * 0.004 }; const sz = 5000 + Math.random() * 5000; m.scale.set(sz, sz * 0.45, 1); m.renderOrder = 0; clouds.push(m); scene.add(m); }
 
   // ---------- terrain ----------
   let terr = null, SLV = null, overlay = false;
@@ -211,18 +227,42 @@ const R3 = (() => {
   function disposeGroup(g) { for (const c of [...g.children]) { g.remove(c); c.traverse(o => { if (o.geometry && o.geometry !== chairGeo && o.geometry !== carGeo && o.geometry !== gunGeo) o.geometry.dispose(); }); } }
 
   // ---------- guests ----------
-  const guestGeo = (() => { const a = new THREE.CylinderGeometry(0.42, 0.5, 1.25, 6).translate(0, 0.62, 0).toNonIndexed(), b = new THREE.IcosahedronGeometry(0.33, 0).translate(0, 1.55, 0), P = [...a.attributes.position.array, ...b.attributes.position.array];
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g; })();
-  const guestMesh = new THREE.InstancedMesh(guestGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), 4000); guestMesh.frustumCulled = false; guestMesh.castShadow = true; scene.add(guestMesh);
-  const SKC3 = SKC.map(c => new THREE.Color(c));
+  // skiers and snowboarders: jacket colour per guest (instance colour), dark pants and boards baked into vertex colours
+  function partsGeo(parts) {
+    const P = [], Cc = [];
+    for (const [g, col] of parts) { const gg = g.index ? g.toNonIndexed() : g, p = gg.attributes.position.array, c = new THREE.Color(col); for (let k = 0; k < p.length; k += 3) { P.push(p[k], p[k + 1], p[k + 2]); Cc.push(c.r, c.g, c.b); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); g.computeVertexNormals(); return g;
+  }
+  const PANTS = 0x2a2f3a, BOARD = 0x15171c;
+  const skierGeo = partsGeo([[new THREE.CylinderGeometry(0.17, 0.2, 0.75, 5).translate(0.2, 0.4, 0), PANTS], [new THREE.CylinderGeometry(0.17, 0.2, 0.75, 5).translate(-0.2, 0.4, 0), PANTS],
+    [new THREE.CylinderGeometry(0.36, 0.42, 0.75, 6).translate(0, 1.1, 0.08).rotateX(0.18), 0xffffff], [new THREE.IcosahedronGeometry(0.27, 0).translate(0, 1.72, 0.2), 0xffffff],
+    [new THREE.BoxGeometry(0.11, 0.05, 1.9).translate(0.2, 0.03, 0.15), BOARD], [new THREE.BoxGeometry(0.11, 0.05, 1.9).translate(-0.2, 0.03, 0.15), BOARD],
+    [new THREE.CylinderGeometry(0.025, 0.025, 1.2).rotateX(0.5).translate(0.5, 0.75, 0.15), BOARD], [new THREE.CylinderGeometry(0.025, 0.025, 1.2).rotateX(0.5).translate(-0.5, 0.75, 0.15), BOARD]]);
+  const boarderGeo = partsGeo([[new THREE.CylinderGeometry(0.18, 0.2, 0.75, 5).translate(0, 0.42, 0.25), PANTS], [new THREE.CylinderGeometry(0.18, 0.2, 0.75, 5).translate(0, 0.42, -0.25), PANTS],
+    [new THREE.CylinderGeometry(0.38, 0.44, 0.78, 6).translate(0, 1.15, 0).rotateZ(0.12), 0xffffff], [new THREE.IcosahedronGeometry(0.28, 0).translate(0.1, 1.78, 0), 0xffffff],
+    [new THREE.BoxGeometry(0.42, 0.05, 1.55).translate(0, 0.03, 0), 0xffffff]]);
+  const gMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+  const skiMesh = new THREE.InstancedMesh(skierGeo, gMat, 4000), boardMesh = new THREE.InstancedMesh(boarderGeo, gMat, 1500);
+  for (const m of [skiMesh, boardMesh]) { m.frustumCulled = false; m.castShadow = true; m.count = 0; scene.add(m); }
+  const guestMesh = skiMesh;
+  const SKC3 = SKC.map(c => new THREE.Color(c)), JACKETS = ["#e63946", "#f1c40f", "#2a9df4", "#27ae60", "#ff7f11", "#9b59b6", "#ff4f9a", "#1abc9c", "#ecf0f1", "#34495e", "#c0392b", "#00b4d8"].map(c => new THREE.Color(c));
+  const E3 = new THREE.Euler();
   function updateGuests() {
-    let n = 0; const s = clamp(C.dist / 320, 1, 7);
-    for (const g of guests) { if (g.st === "gone" || g.st === "in" || n >= 4000) continue; let x = g.x, z = g.y, y;
+    let n = 0, nb = 0; const s = clamp(C.dist / 220, 1.5, 8);
+    for (const g of guests) { if (g.st === "gone" || g.st === "in" || n >= 4000) continue; let x = g.x, z = g.y, y, sit = false;
       if (g.st === "queue") { const L = g.lift, i = L.queue.indexOf(g), ux = (L.b.x - L.a.x) / L.len, uy = (L.b.y - L.a.y) / L.len, r = Math.floor(i / 5), c = (i % 5) - 2; x = L.a.x - ux * (10 + r * 2.2) + uy * c * 2.2; z = L.a.y - uy * (10 + r * 2.2) - ux * c * 2.2; }
-      if (g.st === "lift" && LP.get(g.lift.id)) { const P = LP.get(g.lift.id); pathAt(P, g.s / g.lift.len, (g.dir || 1) > 0 ? 1 : -1, V); x = V.x; z = V.z; y = V.y - (P.surf ? 0.2 : 3.2); }
-      else y = H(x, z) - A0 + 0.3;
-      M4.compose(V2.set(x, y, z), Q.identity(), SC.set(s, s, s)); guestMesh.setMatrixAt(n, M4); guestMesh.setColorAt(n, sel === g ? COL.set(0xffc400) : SKC3[g.skill]); n++; }
-    guestMesh.count = n; guestMesh.instanceMatrix.needsUpdate = true; if (guestMesh.instanceColor) guestMesh.instanceColor.needsUpdate = true;
+      if (g.st === "lift" && LP.get(g.lift.id)) { const P = LP.get(g.lift.id); pathAt(P, g.s / g.lift.len, (g.dir || 1) > 0 ? 1 : -1, V); x = V.x; z = V.z; y = V.y - (P.surf ? 0.2 : 3.2); sit = !P.surf; }
+      else y = H(x, z) - A0 + 0.05;
+      // heading follows movement; lean into turns while skiing
+      const dx = x - (g._rx ?? x), dz = z - (g._rz ?? z); g._rx = x; g._rz = z;
+      if (g.st === "queue" || sit) g._yaw = Math.atan2(g.lift.b.x - g.lift.a.x, g.lift.b.y - g.lift.a.y);
+      else if (dx * dx + dz * dz > 0.0004) { const want = Math.atan2(dx, dz); let d = want - (g._yaw || 0); d = Math.atan2(Math.sin(d), Math.cos(d)); g._lean = clamp(d * 3, -0.45, 0.45) * (g.st === "ski" ? 1 : 0); g._yaw = (g._yaw || 0) + d * 0.35; }
+      const board = g.skill >= 1 && g.id % 4 === 0 && !sit, yaw = (g._yaw || 0) + (board ? Math.PI / 2 : 0);
+      E3.set(sit ? -0.5 : 0, yaw, board ? 0 : (g._lean || 0) * 0.6, "YXZ"); Q.setFromEuler(E3);
+      M4.compose(V2.set(x, y, z), Q, SC.set(s, s, s)); const col = sel === g ? COL.set(0xffc400) : JACKETS[g.id % JACKETS.length];
+      if (board && nb < 1500) { boardMesh.setMatrixAt(nb, M4); boardMesh.setColorAt(nb++, col); } else { skiMesh.setMatrixAt(n, M4); skiMesh.setColorAt(n++, col); } }
+    skiMesh.count = n; boardMesh.count = nb;
+    for (const m of [skiMesh, boardMesh]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 
   // ---------- previews ----------
@@ -298,13 +338,19 @@ const R3 = (() => {
   function render(clock, rdt) {
     stepFly(rdt);
     sigT -= rdt; if (sigT <= 0) { sigT = 0.3; const s = signature(); const cars = Math.round(guests.length / 60); if (s !== sig) { sig = s; carSig = cars; buildTrails(); buildLifts(); buildBlds(); } else if (cars !== carSig) { carSig = cars; buildBlds(); } }
-    const sw = clamp(C.dist / 150, 3.5, 22); if (Math.abs(sw - stripeW) / stripeW > 0.35) { stripeW = sw; buildTrails(); }
+    const sw = clamp(C.dist / 150, 1.1, 22); if (Math.abs(sw - stripeW) / stripeW > 0.35) { stripeW = sw; buildTrails(); }
     updateChairs(clock); updateGuests(); const sh = C.dist < 2600; if (sh !== shadowsOn) { shadowsOn = sh; for (const t of tiles) t.mesh.castShadow = sh; }
     const lod = C.dist > 1800 ? 1 : 0; if (lod !== treeLod) { treeLod = lod; for (const t of tiles) t.mesh.geometry = lod ? treeFar : treeGeo; }
     const day = clamp((G.min - 360) / 60, 0, 1) * clamp((1080 - G.min) / 80, 0, 1), storm = G.wx.type === "storm" || G.wx.type === "fog", ss = Math.round(day * 20) + (storm ? "s" : "");
-    if (ss !== skyState) { skyState = ss; paintSky(day, storm); const fc = new THREE.Color(storm ? "#d0d6df" : "#c7d9f2").lerp(new THREE.Color("#2a3558"), 1 - day); scene.fog.color.copy(fc); }
+    const el = sunPos(G.min), low = clamp(1 - (el - 0.07) / 0.3, 0, 1);
+    if (ss + Math.round(low * 20) !== skyState) { skyState = ss + Math.round(low * 20);
+      const hor = new THREE.Color(storm ? "#cfd5de" : "#d6e4f5").lerp(new THREE.Color("#f4c9a0"), storm ? 0 : low * 0.45 * day).lerp(new THREE.Color("#28345a"), 1 - day);
+      skyU.hor.value.copy(hor); skyU.top.value.copy(new THREE.Color(storm ? "#7d8ea8" : "#2f6bcc").lerp(new THREE.Color("#0b1430"), 1 - day)); scene.fog.color.copy(hor);
+      SUNC.copy(NOON).lerp(WARM, low * 0.8); skyU.sunC.value.copy(SUNC); skyU.glow.value = storm ? 0.05 : day; sun.color.copy(SUNC);
+      hemi.color.set(storm ? 0xdfe5ee : 0xe2ecff).lerp(new THREE.Color("#ffd9b8"), low * 0.25); for (const c of clouds) { c.material.color.copy(hor).lerp(new THREE.Color("#ffffff"), 0.6 * day); c.material.opacity = storm ? 0.25 : 0.85; } }
+    sky.position.copy(camera.position); for (const c of clouds) { const u = c.userData; u.a += u.sp * rdt; c.position.set(camera.position.x + Math.cos(u.a) * u.r, u.y, camera.position.z + Math.sin(u.a) * u.r); }
     scene.fog.near = C.dist + (storm ? 300 : 3000); scene.fog.far = scene.fog.near + (storm ? 4500 : 16000);
-    hemi.intensity = lerp(0.25, storm ? 1.3 : 1.15, day); sun.intensity = lerp(0.05, storm ? 0.6 : 2.3, day);
+    hemi.intensity = lerp(0.25, storm ? 1.3 : 1.12, day); sun.intensity = lerp(0.05, storm ? 0.6 : 2.4, day) * (0.55 + 0.45 * clamp(el / 0.25, 0, 1));
     const ty = H(C.tx, C.tz) - A0, e = clamp(C.dist * 0.75, 150, 1800);
     sun.position.set(C.tx + SUN.x * 3000, ty + SUN.y * 3000, C.tz + SUN.z * 3000); sun.target.position.set(C.tx, ty, C.tz);
     const sc = sun.shadow.camera; if (sc.right !== e) { sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 100; sc.far = 7000; sc.updateProjectionMatrix(); }

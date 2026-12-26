@@ -266,7 +266,7 @@ function tap(sx, sy) {
 addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT") return;
   if (e.key === " ") { setSpeed(speed ? 0 : lastSpeed); e.preventDefault(); }
-  if (e.key === "Escape") { if (BM.kind) endBuild(); else { closeInsp(); closePanel(); closeBuild(); } }
+  if (e.key === "Escape") { if (BM.kind) endBuild(); else { closeInsp(); if (!$("panel").classList.contains("must")) closePanel(); closeBuild(); } }
   if (e.key === "Enter" && BM.kind) doBuild();
   if (e.key >= "1" && e.key <= "3") setSpeed(+e.key); if (e.key === "h") R3.goHome(); if (e.key === "q") R3.rotateBy(-0.3); if (e.key === "e") R3.rotateBy(0.3);
   if (e.key === "b") openBuild(); if ((e.ctrlKey || e.metaKey) && e.key === "z") doUndo();
@@ -358,14 +358,18 @@ $("insp").onclick = e => {
 // ---------- panels ----------
 let panelTab = null;
 const PTABS = [["money", "💰 Money"], ["resort", "📊 Resort"], ["ops", "❄️ Snow"], ["goals", "🏆 Goals"], ["menu", "☰ Menu"]];
-function openPanel(which) { closeBuild(); panelTab = which; $("panel").classList.toggle("fit", which === "event" || which === "season"); renderPanel(); $("panel").classList.add("on"); document.querySelectorAll("#dock [data-panel]").forEach(b => b.classList.toggle("on", b.dataset.panel === which)); }
-function closePanel() { panelTab = null; $("panel").classList.remove("on"); document.querySelectorAll("#dock [data-panel]").forEach(b => b.classList.remove("on")); }
+function openPanel(which) { closeBuild(); panelTab = which; $("panel").classList.toggle("fit", which === "event" || which === "season"); $("panel").classList.toggle("must", which === "event" || which === "season"); renderPanel(); $("panel").classList.add("on"); document.body.classList.add("paneled"); document.querySelectorAll("#dock [data-panel]").forEach(b => b.classList.toggle("on", b.dataset.panel === which)); }
+$("pclose").onclick = () => closePanel();
+// swipe the panel header down to dismiss it
+{ let y0 = null; $("phead").addEventListener("touchstart", e => { y0 = e.touches[0].clientY; }, { passive: true }); $("phead").addEventListener("touchend", e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 60 && !$("panel").classList.contains("must")) closePanel(); y0 = null; }, { passive: true }); }
+function closePanel() { document.body.classList.remove("paneled"); panelTab = null; $("panel").classList.remove("on"); document.querySelectorAll("#dock [data-panel]").forEach(b => b.classList.remove("on")); }
 function slider(id, label, val, min, max, step, show) { return `<div class="slider"><div class="l"><span>${label}</span><b>${show(val)}</b></div><input type="range" data-s="${id}" min="${min}" max="${max}" step="${step}" value="${val}"></div>`; }
 function seg(id, label, val, opts) { return `<div class="slider"><div class="l"><span>${label}</span></div><div class="seg">${opts.map((o, i) => `<button data-g="${id}" data-v="${i}" class="${val === i ? "on" : ""}">${o}</button>`).join("")}</div></div>`; }
 const SHOW = { food: v => Math.round(v * 100) + "%", marketing: v => fmt$(v) };
 function renderPanel() {
   const special = panelTab === "report" || panelTab === "season" || panelTab === "event";
-  $("ptabs").innerHTML = (special ? "" : PTABS.map(([k, n]) => `<button data-tab="${k}" class="${k === panelTab ? "on" : ""}">${n}</button>`).join("")) + (panelTab === "season" || panelTab === "event" ? "" : `<button class="x" data-p="close">✕</button>`);
+  const TITLES = { report: "📰 Daily report", season: "🏁 Season over", event: "📣 News" };
+  $("ptabs").innerHTML = `<h3 class="ptitle">${TITLES[panelTab] || (PTABS.find(t => t[0] === panelTab) || [0, ""])[1]}</h3>`;
   let h = "";
   if (panelTab === "money") {
     const fair = fairPrice(), cats = { ...G.sled };

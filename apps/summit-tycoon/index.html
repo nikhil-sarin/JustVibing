@@ -127,12 +127,18 @@
   .think { background: var(--glass2); border-radius: 12px; padding: 7px 10px; margin: 4px 0; font-size: 13px; }
 
   #panel { position: fixed; inset: calc(var(--st) + 8px) calc(var(--sr) + 8px) calc(var(--sb) + 8px) calc(var(--sl) + 8px); z-index: 6; max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; transform: translateY(105%); transition: transform .28s cubic-bezier(.2, .9, .3, 1); }
+  #panel:not(.on) { transform: translateY(calc(100% + 120px)) !important; visibility: hidden; pointer-events: none; transition: transform .25s, visibility 0s .25s; }
   #panel.on { transform: none; }
+  #panel { top: calc(var(--st) + 76px); bottom: calc(var(--sb) + var(--dockH) + 16px); }
   #panel.fit { top: auto; max-height: calc(100% - var(--st) - 16px); } #panel.fit #pbody { flex: none; }
-  #ptabs { display: flex; gap: 4px; padding: 10px 10px 8px; overflow-x: auto; scrollbar-width: none; flex: none; align-items: center; }
+  #phead { display: flex; align-items: center; gap: 6px; padding: 10px 10px 8px; flex: none; }
+  #ptabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; align-items: center; }
+  .ptitle { margin: 0 4px; font-size: 19px; white-space: nowrap; } body.paneled #hint, body.paneled #toasts { display: none; }
+  #pclose { flex: none; width: 42px; height: 42px; border-radius: 50%; background: var(--glass2); font-size: 18px; font-weight: 800; }
+  #panel.must #pclose { display: none; }
   #ptabs button { padding: 9px 12px; border-radius: 12px; background: var(--glass2); font-weight: 800; font-size: 13px; white-space: nowrap; flex: none; }
   #ptabs button.on { background: var(--ink); color: #0e1424; }
-  #ptabs .x { margin-left: auto; }
+  #ptabs .x { display: none; }
   #pbody { overflow-y: auto; padding: 0 16px 16px; flex: 1; touch-action: pan-y; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; } @media (max-width: 620px) { .grid2 { grid-template-columns: 1fr; } }
   .slider { padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -246,7 +252,7 @@
 
 <div id="bbar" class="glass hide"></div>
 <div id="insp" class="glass sheet"></div>
-<div id="panel" class="glass"><div id="ptabs"></div><div id="pbody"></div></div>
+<div id="panel" class="glass"><div id="phead"><div id="ptabs"></div><button id="pclose" aria-label="Close">✕</button></div><div id="pbody"></div></div>
 <div id="toasts"></div>
 
 <div id="menu">
@@ -264,7 +270,7 @@
 <script type="module">
 import * as THREE from "../powder-rush/three.module.min.js";
 window.THREE = THREE;
-for (const f of ["world", "sim", "build", "progress", "life", "biz", "render3d", "ui", "sound"]) await new Promise((ok, bad) => { const s = document.createElement("script"); s.src = `js/${f}.js?v=11`; s.onload = ok; s.onerror = () => bad(new Error("failed to load " + f)); document.body.append(s); });
+for (const f of ["world", "sim", "build", "progress", "life", "biz", "render3d", "ui", "sound"]) await new Promise((ok, bad) => { const s = document.createElement("script"); s.src = `js/${f}.js?v=12`; s.onload = ok; s.onerror = () => bad(new Error("failed to load " + f)); document.body.append(s); });
 </script>
 <script>
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});

@@ -22,22 +22,22 @@ const METRIC = {
 const SCENARIOS = [
   { id: "first", n: "First Tracks", i: "🌱", seed: 3, cash: 10e6, seasons: 1,
     d: "A friendly mountain and a healthy budget. Learn the ropes and open your first resort.",
-    obj: [["guests", [150, 400, 800]], ["stars", [2.6, 3.2, 3.9]]] },
+    obj: [["guests", [400, 1200, 2400]], ["stars", [3.2, 4.0, 4.6]]] },
   { id: "shoe", n: "Shoestring", i: "🪙", seed: 77, cash: 3.5e6, seasons: 1,
     d: "The bank lent you just enough for a couple of lifts. Build cheap, price smart, make it pay.",
-    obj: [["profit", [150e3, 700e3, 1.6e6]], ["guests", [200, 450, 800]]] },
+    obj: [["profit", [1.5e6, 6e6, 15e6]], ["guests", [400, 1000, 2000]]] },
   { id: "family", n: "Family Hill", i: "🧸", seed: 512, cash: 7e6, seasons: 1, demand: 1.1,
     d: "Parents want gentle slopes, ski school and hot chocolate. Lots of first-timers this year.",
-    obj: [["green", [3, 6, 10]], ["visits", [12000, 28000, 50000]], ["stars", [3, 3.6, 4.1]]] },
+    obj: [["green", [3, 6, 10]], ["visits", [25000, 80000, 200000]], ["stars", [3.4, 4.1, 4.6]]] },
   { id: "thin", n: "Thin Snow", i: "🌡️", seed: 901, cash: 9e6, seasons: 1, warm: 3, snow: 0.45,
     d: "A warm, dry winter. Natural snow will be patchy, so snowmaking and high terrain are your lifeline.",
-    obj: [["km", [5, 10, 16]], ["stars", [2.6, 3.2, 3.8]], ["visits", [8000, 18000, 32000]]] },
+    obj: [["km", [6, 14, 24]], ["stars", [3, 3.8, 4.5]], ["visits", [20000, 70000, 150000]]] },
   { id: "steep", n: "Steep & Deep", i: "⛰️", seed: 2024, cash: 12e6, seasons: 1, snow: 1.5,
     d: "Huge snowfall and serious terrain. Thrill-seekers will come, if you build for them.",
-    obj: [["hard", [3, 7, 12]], ["guests", [400, 900, 1500]], ["stars", [3, 3.7, 4.3]]] },
+    obj: [["hard", [3, 8, 14]], ["guests", [600, 1500, 2600]], ["stars", [3.4, 4.1, 4.7]]] },
   { id: "grand", n: "Grand Resort", i: "🏨", seed: 31337, cash: 10e6, seasons: 3,
     d: "Three winters to grow a destination resort with hotels, gondolas and a five-star name.",
-    obj: [["guests", [1000, 1800, 2600]], ["stars", [3.8, 4.3, 4.7]], ["profit", [2e6, 5e6, 9e6]]] },
+    obj: [["guests", [1800, 3000, 4200]], ["stars", [4.2, 4.6, 4.85]], ["profit", [6e6, 15e6, 30e6]]] },
 ];
 const scenById = id => SCENARIOS.find(s => s.id === id);
 
